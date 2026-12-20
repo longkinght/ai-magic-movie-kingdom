@@ -1,0 +1,2879 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 魔法电影王国｜复古像素导演大闯关</title>
+<style>
+  :root {
+    --wood: #3e281d;
+    --wood-mid: #5a3b2a;
+    --wood-light: #7c543c;
+    --brass: #d9a74a;
+    --brass-bright: #ffd978;
+    --paper: #fcf4e3;
+    --paper-deep: #efe1c4;
+    --ink: #241d22;
+    --ink-soft: #4e3b32;
+    --green: #22b573;
+    --green-dark: #13784a;
+    --red: #d9415d;
+    --red-dark: #8f1d32;
+    --cyan: #249fc7;
+    --cyan-dark: #13617a;
+    --purple: #7d4dff;
+    --purple-glow: #b98aff;
+    --purple-dark: #2b1d3a;
+    --sky-blue: #8fd3ff;
+    --cream: #fff4d6;
+    --font-ui: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: var(--font-ui);
+    background: #1a1524;
+    color: var(--ink);
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* 像素锐利渲染（原版 3D 图通过 .raw-img 恢复平滑） */
+  .px {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  .raw-img {
+    image-rendering: auto;
+  }
+
+  /* 全屏 100vw × 100vh 电影王国广场大世界 */
+  #worldViewport {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: #1a1524;
+    z-index: 1;
+    cursor: crosshair;
+  }
+
+  #cameraRig {
+    position: absolute;
+    inset: 0;
+    transform-origin: center center;
+    transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+
+  #plazaStage {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100vw, 177.7778vh);
+    height: max(100vh, 56.25vw);
+    transform: translate(-50%, -50%);
+  }
+
+  .plaza-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    pointer-events: none;
+    transition: opacity 0.85s ease;
+  }
+  #plazaBrightImg { opacity: 1; z-index: 1; }
+  #plazaDarkImg   { opacity: 0; z-index: 2; }
+  body.dark-sky #plazaDarkImg { opacity: 1; }
+
+  /* 黑暗广场偶发紫光闪电 */
+  #lightningOverlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 3;
+    opacity: 0;
+    background: radial-gradient(ellipse at 50% 18%, rgba(185, 138, 255, 0.55) 0%, rgba(125, 77, 255, 0.22) 48%, rgba(30, 14, 48, 0) 78%);
+    transition: opacity 0.08s linear;
+  }
+
+  /* 紫光暂停阵扩散波 */
+  #pauseWave {
+    position: fixed;
+    left: 50%;
+    top: 66%;
+    width: 80px;
+    height: 80px;
+    margin-left: -40px;
+    margin-top: -40px;
+    border: 6px solid #c394ff;
+    box-shadow: 0 0 36px #8a4dff, inset 0 0 24px #8a4dff;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 40px;
+    font-weight: 900;
+  }
+  #pauseWave.pulse {
+    animation: pauseRipple 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  }
+  @keyframes pauseRipple {
+    0%   { opacity: 0.95; transform: scale(0.4); }
+    65%  { opacity: 0.7;  transform: scale(6.5); }
+    100% { opacity: 0;    transform: scale(11); }
+  }
+
+  /* 氛围萤火虫 / 星尘 / 点击爆米花烟花 Canvas */
+  #ambientCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 5;
+    pointer-events: none;
+  }
+
+  /* 轻微电影暗角，保护读字对比度 */
+  .vignette {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at center, rgba(20,16,14,0) 46%, rgba(16,12,20,0.44) 100%);
+    pointer-events: none;
+    z-index: 3;
+    transition: background 0.8s ease;
+  }
+  body.dark-sky .vignette {
+    background: radial-gradient(ellipse at center, rgba(28,16,44,0.06) 36%, rgba(12,8,22,0.58) 100%);
+  }
+
+  /* 广场 4 枚发光像素热点图钉（悬在卡片上方，随时可点） */
+  .map-pin {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    z-index: 12;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .map-pin:hover { transform: translate(-50%, -60%) scale(1.08); }
+  .pin-bubble {
+    background: rgba(62, 40, 29, 0.94);
+    color: var(--brass-bright);
+    border: 3px solid var(--brass);
+    outline: 2px solid var(--ink);
+    box-shadow: 0 4px 0 rgba(36, 29, 34, 0.8);
+    padding: 4px 10px;
+    font-size: 12.5px;
+    font-weight: 900;
+    white-space: nowrap;
+    letter-spacing: 0.3px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  body.dark-sky .pin-bubble {
+    background: rgba(43, 29, 58, 0.94);
+    border-color: var(--purple-glow);
+    color: #ffe8a3;
+  }
+  .map-pin.active .pin-bubble {
+    background: var(--brass-bright);
+    color: var(--ink);
+    border-color: var(--ink);
+    animation: pinFloat 1.6s ease-in-out infinite;
+  }
+  .map-pin.done .pin-bubble { border-color: #36e29c; }
+  .pin-dot {
+    width: 11px;
+    height: 11px;
+    background: var(--brass-bright);
+    border: 2.5px solid var(--ink);
+    transform: rotate(45deg);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+  }
+  .map-pin.active .pin-dot { background: #ff5c7c; }
+  @keyframes pinFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+
+  /* 全屏震动/粒子/飘字层（game-feel） */
+  #fxLayer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9999;
+    overflow: hidden;
+  }
+  .fx-particle {
+    position: absolute;
+    border: 1.5px solid var(--ink);
+    will-change: transform, opacity;
+  }
+  .fx-float {
+    position: absolute;
+    font-family: var(--font-mono);
+    font-weight: 900;
+    font-size: 20px;
+    text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink);
+    will-change: transform, opacity;
+    white-space: nowrap;
+  }
+  .flash-overlay {
+    position: fixed;
+    inset: 0;
+    background: #fff6d1;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 9990;
+    transition: opacity 0.12s ease-out;
+  }
+
+  /* 顶部悬浮胡桃木 HUD */
+  #topHud {
+    position: fixed;
+    top: 10px;
+    left: 12px;
+    right: 12px;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    background: rgba(54, 34, 24, 0.92);
+    border: 3px solid var(--ink);
+    box-shadow: inset 0 2px 0 var(--wood-light), inset 0 -3px 0 #261710, 0 6px 18px rgba(0,0,0,0.45);
+    padding: 7px 12px;
+    color: #fff6e5;
+    transition: background 0.6s ease, box-shadow 0.6s ease;
+  }
+  body.dark-sky #topHud {
+    background: rgba(43, 29, 58, 0.92);
+    box-shadow: inset 0 2px 0 #6e4f96, inset 0 -3px 0 #1b1126, 0 6px 20px rgba(138,77,255,0.28);
+  }
+
+  .hud-brand { display: flex; align-items: center; gap: 8px; }
+  .hud-tag {
+    background: var(--red);
+    color: #fff;
+    font-weight: 900;
+    font-size: 10.5px;
+    padding: 3px 7px;
+    border: 2px solid var(--ink);
+    letter-spacing: 0.5px;
+  }
+  body.dark-sky .hud-tag { background: var(--purple); }
+  .hud-title {
+    font-size: 15.5px;
+    font-weight: 900;
+    color: var(--brass-bright);
+    text-shadow: 1.5px 1.5px 0 var(--ink);
+    white-space: nowrap;
+  }
+
+  .hud-steps {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .step-dot {
+    padding: 4px 7px;
+    font-size: 11px;
+    font-weight: 800;
+    border: 2px solid var(--ink);
+    background: #2f1f17;
+    color: #d6c2a8;
+    cursor: pointer;
+    transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  body.dark-sky .step-dot { background: #221533; color: #ccbce8; }
+  .step-dot:hover { color: #fff; border-color: var(--brass-bright); }
+  .step-dot.done { background: #1d5c43; color: #baffdf; border-color: #3be09a; }
+  .step-dot.active {
+    background: var(--brass-bright);
+    color: var(--ink);
+    transform: translateY(-2px);
+    box-shadow: 0 2px 0 var(--ink);
+  }
+
+  .hud-right { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .coin-pill {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    background: #261710;
+    border: 2.5px solid var(--brass);
+    padding: 3px 9px;
+    font-weight: 900;
+    font-size: 13.5px;
+    color: var(--brass-bright);
+  }
+  .coin-num { font-family: var(--font-mono); font-size: 15.5px; }
+  .combo-pill {
+    display: none;
+    background: var(--purple);
+    color: #fff;
+    border: 2px solid var(--ink);
+    padding: 3px 7px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 900;
+  }
+  .combo-pill.show { display: inline-block; animation: popBack 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+  /* 复古胡桃木 / 黄铜按钮 */
+  .rpg-btn {
+    font-family: var(--font-ui);
+    font-weight: 900;
+    font-size: 13.5px;
+    padding: 8px 14px;
+    min-height: 36px;
+    border: 2.5px solid var(--ink);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    background: var(--brass-bright);
+    color: var(--ink);
+    box-shadow: inset 0 2px 0 #fff3c7, inset 0 -3px 0 #b88424, 0 3px 0 var(--ink);
+    transition: transform 0.1s cubic-bezier(0.34, 1.56, 0.64, 1);
+    white-space: nowrap;
+  }
+  .rpg-btn:hover:not(:disabled) { transform: translateY(-2px); }
+  .rpg-btn:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 -1px 0 #b88424, 0 1px 0 var(--ink); }
+  .rpg-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+  .rpg-btn.green { background: #3be09a; box-shadow: inset 0 2px 0 #baffdf, inset 0 -3px 0 var(--green-dark), 0 3px 0 var(--ink); }
+  .rpg-btn.red { background: #f05a74; color: #fff; box-shadow: inset 0 2px 0 #ffa8b8, inset 0 -3px 0 var(--red-dark), 0 3px 0 var(--ink); }
+  .rpg-btn.cyan { background: #4cd4f5; box-shadow: inset 0 2px 0 #ccf4ff, inset 0 -3px 0 var(--cyan-dark), 0 3px 0 var(--ink); }
+  .rpg-btn.purple { background: #b98aff; color: var(--ink); box-shadow: inset 0 2px 0 #e6d4ff, inset 0 -3px 0 #5b31a8, 0 3px 0 var(--ink); }
+  .rpg-btn.wood { background: var(--wood-mid); color: #fff3dc; box-shadow: inset 0 2px 0 var(--wood-light), inset 0 -3px 0 var(--wood), 0 3px 0 var(--ink); }
+  .rpg-btn.sm { padding: 4px 9px; font-size: 11.5px; min-height: 30px; }
+
+  /* 悬浮 RPG 羊皮纸任务面板 */
+  #panelOverlay {
+    position: fixed;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    width: min(1060px, calc(100vw - 24px));
+    max-height: calc(100vh - 82px);
+    z-index: 25;
+    display: flex;
+    flex-direction: column;
+    transition: opacity 0.28s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  #panelOverlay.collapsed {
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 36px) scale(0.96);
+  }
+  #panelOverlay.center-mode {
+    bottom: 18px;
+    top: auto;
+    transform: translateX(-50%);
+    width: min(860px, calc(100vw - 24px));
+  }
+  #panelOverlay.center-mode.collapsed {
+    transform: translate(-50%, 36px) scale(0.95);
+  }
+
+  .parchment {
+    background: rgba(252, 244, 227, 0.96);
+    border: 4px solid var(--wood);
+    outline: 3px solid var(--ink);
+    box-shadow:
+      inset 0 0 0 2px #d8c29d,
+      0 14px 36px rgba(12, 8, 6, 0.58);
+    padding: 14px 18px 13px;
+    overflow-y: auto;
+    max-height: calc(100vh - 96px);
+    position: relative;
+  }
+  body.dark-sky .parchment {
+    border-color: #4f326e;
+    box-shadow:
+      inset 0 0 0 2px #cbb6e6,
+      0 14px 40px rgba(24, 10, 44, 0.72),
+      0 0 0 1px rgba(176, 108, 255, 0.25);
+  }
+
+  .panel-enter { animation: panelPop 0.24s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  @keyframes panelPop { from { opacity: 0.4; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes popBack { from { transform: scale(0.7); } to { transform: scale(1); } }
+
+  #restorePanelBtn {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    z-index: 45;
+    display: none;
+  }
+  #restorePanelBtn.show { display: inline-flex; }
+
+  .stage-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    padding-bottom: 8px;
+    border-bottom: 2px dashed #c8ae85;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .stage-kicker {
+    display: inline-block;
+    background: var(--wood);
+    color: var(--brass-bright);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 900;
+    padding: 2px 8px;
+    border: 2px solid var(--ink);
+    margin-bottom: 3px;
+  }
+  body.dark-sky .stage-kicker { background: var(--purple-dark); color: #ffe38f; }
+  .stage-title { font-size: 19px; font-weight: 900; color: var(--ink); }
+  .stage-rule {
+    background: #fff8e8;
+    border: 2px solid var(--wood-light);
+    color: #5b3822;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 4px 10px;
+    max-width: 340px;
+    line-height: 1.35;
+  }
+
+  /* 角色头像对话框条 */
+  .dialog-bar {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    background: #fffdf6;
+    border: 3px solid var(--ink);
+    box-shadow: 0 3px 0 #c9b08a;
+    padding: 7px 11px;
+    margin-bottom: 10px;
+  }
+  .dialog-bar.villain {
+    background: #2b1d3a;
+    color: #fff3fa;
+    box-shadow: 0 3px 0 #140b1d;
+  }
+  .dialog-avatar {
+    width: 58px;
+    height: 58px;
+    flex: 0 0 58px;
+    border: 3px solid var(--ink);
+    background: #1d1826;
+    overflow: hidden;
+    cursor: pointer;
+    position: relative;
+  }
+  .dialog-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .dialog-name {
+    display: inline-block;
+    background: var(--brass-bright);
+    color: var(--ink);
+    border: 2px solid var(--ink);
+    font-size: 11px;
+    font-weight: 900;
+    padding: 1px 6px;
+    margin-bottom: 3px;
+  }
+  .dialog-bar.villain .dialog-name { background: #b98aff; }
+  .dialog-text { font-size: 13px; font-weight: 800; line-height: 1.4; }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+
+  .card-opt {
+    background: #fffaf0;
+    border: 3px solid var(--wood-light);
+    padding: 10px 12px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    box-shadow: 0 3px 0 #c9b08a;
+    transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.12s;
+  }
+  .card-opt:hover { border-color: var(--wood); transform: translateY(-2px); background: #fff; }
+  .card-opt.correct { border-color: var(--green-dark); background: #e8fbf2; box-shadow: 0 3px 0 var(--green-dark); }
+  .card-opt.selected { border-color: var(--cyan-dark); background: #e8f8fd; box-shadow: 0 3px 0 var(--cyan-dark); }
+  .card-opt.wrong { border-color: var(--red); background: #ffeef1; animation: shake 0.3s; }
+  @keyframes shake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-6px);} 75%{transform:translateX(6px);} }
+
+  .opt-tag {
+    display: inline-block;
+    font-size: 10.5px;
+    font-weight: 900;
+    padding: 2px 7px;
+    border: 1.5px solid var(--ink);
+    background: #f0dfbd;
+    color: var(--ink);
+    align-self: flex-start;
+  }
+  .opt-h { font-size: 14.5px; font-weight: 900; color: var(--ink); }
+  .opt-p { font-size: 12px; color: var(--ink-soft); line-height: 1.42; }
+
+  .fb {
+    margin-top: 9px;
+    padding: 8px 12px;
+    border: 2.5px solid var(--ink);
+    font-size: 13px;
+    font-weight: 800;
+    line-height: 1.45;
+    display: none;
+  }
+  .fb.show { display: block; animation: popBack 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .fb.ok { background: #dff9ec; border-color: var(--green-dark); color: #0f5233; }
+  .fb.err { background: #ffe6eb; border-color: var(--red-dark); color: #781529; }
+  .fb.warn { background: #fff3cc; border-color: #a87616; color: #5c3e08; }
+
+  /* 七列镜头表 */
+  .table-wrap { overflow-x: auto; border: 3px solid var(--wood); background: #fffaf0; }
+  table.shot-table { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 720px; }
+  table.shot-table th {
+    background: var(--wood);
+    color: var(--brass-bright);
+    text-align: left;
+    padding: 6px 7px;
+    border-right: 1.5px solid #2b1a12;
+    font-weight: 900;
+  }
+  table.shot-table td {
+    padding: 7px;
+    border-bottom: 1.5px solid #dbc6a2;
+    border-right: 1.5px solid #dbc6a2;
+    vertical-align: top;
+    line-height: 1.38;
+  }
+  .bug-cell {
+    background: #ffe5ea;
+    border: 2px dashed var(--red) !important;
+    color: #8f1d32;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .bug-cell:hover { background: #ffd0d9; }
+  .bug-cell.fixed {
+    background: #dff9ec;
+    border: 2px solid var(--green-dark) !important;
+    color: #0e5232;
+  }
+
+  /* 剧照框 */
+  .clip-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #1a1524;
+    border: 3px solid var(--ink);
+    overflow: hidden;
+    cursor: zoom-in;
+  }
+  .clip-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.3s ease;
+  }
+  .clip-frame:hover img { transform: scale(1.04); }
+  .clip-frame.glitch-fx::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, rgba(168,70,255,0.12) 0px, rgba(168,70,255,0.12) 2px, transparent 2px, transparent 6px);
+    pointer-events: none;
+  }
+  .clip-badge {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    background: rgba(36,29,34,0.9);
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 900;
+    padding: 2px 7px;
+    border: 1.5px solid var(--brass);
+  }
+  .clip-badge.bad { background: var(--red); border-color: var(--ink); }
+  .clip-badge.good { background: var(--green-dark); border-color: #aaffdc; }
+  .clip-badge.purple { background: var(--purple); border-color: var(--ink); }
+
+  /* 三锁开关条（第 2 关） */
+  .lock-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+    align-items: center;
+    background: #f5e8cc;
+    border: 2px solid var(--wood-light);
+    padding: 7px 10px;
+  }
+  .lock-label { font-size: 12.5px; font-weight: 900; color: var(--wood); margin-right: 4px; }
+
+  .stamp {
+    display: inline-block;
+    border: 3px solid var(--green-dark);
+    color: var(--green-dark);
+    background: #e9fcf3;
+    padding: 2px 9px;
+    font-weight: 900;
+    font-size: 12px;
+    transform: rotate(-2deg);
+  }
+
+  .panel-footer {
+    margin-top: 10px;
+    padding-top: 9px;
+    border-top: 2px dashed #c8ae85;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* 英雄小头像条 */
+  .avatar-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 10px 0;
+  }
+  .mini-avatar {
+    width: 52px;
+    height: 52px;
+    border: 3px solid var(--ink);
+    background: #23192c;
+    overflow: hidden;
+    cursor: pointer;
+    box-shadow: 0 3px 0 rgba(36,29,34,0.65);
+    transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .mini-avatar:hover { transform: translateY(-4px) scale(1.1); }
+  .mini-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  /* 角色与道具图鉴弹窗 */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(16, 12, 22, 0.84);
+    z-index: 8000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+  }
+  .modal-backdrop.show { display: flex; }
+  .codex-box {
+    width: min(1040px, 96vw);
+    max-height: 90vh;
+    background: var(--paper);
+    border: 4px solid var(--wood);
+    outline: 3px solid var(--ink);
+    box-shadow: 0 22px 60px rgba(0,0,0,0.65);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .codex-head {
+    background: var(--wood);
+    color: var(--brass-bright);
+    padding: 11px 16px;
+    border-bottom: 3px solid var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .codex-toolbar {
+    background: var(--paper-deep);
+    padding: 9px 14px;
+    border-bottom: 2px dashed #b99e75;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .codex-body {
+    padding: 14px;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+  }
+  .codex-card {
+    background: #fffaf0;
+    border: 3px solid var(--ink);
+    box-shadow: 0 4px 0 #c9b08a;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    cursor: pointer;
+    transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .codex-card:hover { transform: translateY(-3px); border-color: var(--purple); }
+  .codex-img-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: #1a1524;
+    border-bottom: 3px solid var(--ink);
+    overflow: hidden;
+  }
+  .codex-img-wrap.wide { aspect-ratio: 16 / 9; }
+  .codex-img-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .codex-meta { padding: 8px 10px; }
+  .codex-name { font-size: 14.5px; font-weight: 900; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .codex-desc { font-size: 11.5px; color: var(--ink-soft); line-height: 1.4; margin-top: 3px; }
+
+  /* 左右对比滑杆组件 */
+  .compare-slider {
+    position: relative;
+    width: 100%;
+    max-width: 820px;
+    aspect-ratio: 16 / 9;
+    background: #181320;
+    border: 4px solid var(--brass);
+    outline: 3px solid var(--ink);
+    overflow: hidden;
+    touch-action: none;
+    cursor: ew-resize;
+    margin: 0 auto;
+  }
+  .compare-slider.square {
+    max-width: 460px;
+    aspect-ratio: 1 / 1;
+  }
+  .compare-slider img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+    display: block;
+  }
+  .compare-top-clip {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .compare-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: var(--brass-bright);
+    border-left: 1px solid var(--ink);
+    border-right: 1px solid var(--ink);
+    pointer-events: none;
+    z-index: 4;
+  }
+  .compare-knob {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 34px;
+    height: 34px;
+    background: var(--brass-bright);
+    border: 3px solid var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 900;
+    font-size: 14px;
+    color: var(--ink);
+    box-shadow: 0 3px 8px rgba(0,0,0,0.45);
+  }
+  .compare-tag {
+    position: absolute;
+    bottom: 8px;
+    background: rgba(36,29,34,0.88);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 900;
+    padding: 3px 8px;
+    border: 1.5px solid var(--brass);
+    z-index: 3;
+    pointer-events: none;
+  }
+  .compare-tag.left { left: 8px; }
+  .compare-tag.right { right: 8px; }
+
+  /* 全屏剧照灯箱 */
+  #lightbox {
+    position: fixed;
+    inset: 0;
+    background: rgba(14, 10, 20, 0.9);
+    z-index: 9200;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px;
+  }
+  #lightbox.show { display: flex; }
+  #lightbox img.lb-img {
+    max-width: 92vw;
+    max-height: 76vh;
+    border: 4px solid var(--brass);
+    outline: 3px solid var(--ink);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.7);
+  }
+  #lightboxCaption {
+    color: #fff3dc;
+    font-size: 15px;
+    font-weight: 800;
+    text-align: center;
+    max-width: 820px;
+  }
+
+  /* 剪映拼接排序条（第 6 关） */
+  .seq-slot {
+    border: 2.5px solid var(--ink);
+    background: #fffdf6;
+    padding: 6px;
+    font-weight: 900;
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .seq-slot img {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border: 2px solid var(--ink);
+  }
+
+  .bottom-tip {
+    position: fixed;
+    left: 14px;
+    bottom: 10px;
+    z-index: 15;
+    background: rgba(54, 34, 24, 0.85);
+    color: #ffe8b8;
+    border: 2px solid var(--ink);
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 700;
+    pointer-events: none;
+  }
+  body.dark-sky .bottom-tip { background: rgba(43, 29, 58, 0.88); color: #ebd9ff; }
+
+  .parchment::-webkit-scrollbar, .codex-body::-webkit-scrollbar { width: 8px; height: 8px; }
+  .parchment::-webkit-scrollbar-track, .codex-body::-webkit-scrollbar-track { background: #e8d8b7; }
+  .parchment::-webkit-scrollbar-thumb, .codex-body::-webkit-scrollbar-thumb { background: var(--wood-light); border: 2px solid #e8d8b7; }
+
+  @media (max-width: 760px) {
+    .hud-title { font-size: 14px; }
+    .stage-title { font-size: 16.5px; }
+    .map-pin { display: none; }
+    .bottom-tip { display: none; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- 全屏 100vw×100vh 电影王国广场大世界（明亮 ↔ 黑暗实时切换） -->
+  <div id="worldViewport">
+    <div id="cameraRig">
+      <div id="plazaStage">
+        <img id="plazaBrightImg" class="plaza-bg" src="./kingdom_assets/bg_bright_px.jpg" alt="明亮的 AI 魔法电影王国中央广场" />
+        <img id="plazaDarkImg" class="plaza-bg" src="./kingdom_assets/bg_dark_px.jpg" alt="黑暗雷云与紫色暂停阵电影王国广场" />
+
+        <!-- 4 枚锚定在 2:1 等距电影王国广场建筑上的发光热点图钉 -->
+        <div class="map-pin" id="pin-story" style="left:29%; top:43%;" onclick="goStep(1)">
+          <div class="pin-bubble">① 星光影院 · 接单</div><div class="pin-dot"></div>
+        </div>
+        <div class="map-pin" id="pin-book" style="left:48%; top:28%;" onclick="goStep(3)">
+          <div class="pin-bubble">② 魔法城堡 · 剧本与画布</div><div class="pin-dot"></div>
+        </div>
+        <div class="map-pin" id="pin-battle" style="left:50%; top:52%;" onclick="goStep(5)">
+          <div class="pin-bubble">③ 喷泉广场 · 决战开拍</div><div class="pin-dot"></div>
+        </div>
+        <div class="map-pin" id="pin-edit" style="left:71%; top:48%;" onclick="goStep(7)">
+          <div class="pin-bubble">④ 留声机坊 · 剪映终检</div><div class="pin-dot"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="vignette"></div>
+  <div id="lightningOverlay"></div>
+  <div id="pauseWave">⏸</div>
+  <canvas id="ambientCanvas"></canvas>
+
+  <!-- 打击感特效层 -->
+  <div id="fxLayer"></div>
+  <div id="flashOverlay" class="flash-overlay"></div>
+
+  <!-- 顶部悬浮胡桃木 HUD -->
+  <header id="topHud">
+    <div class="hud-brand">
+      <span class="hud-tag">RETRO PIXEL</span>
+      <span class="hud-title">AI 魔法电影王国</span>
+    </div>
+
+    <nav class="hud-steps" id="stepDots"></nav>
+
+    <div class="hud-right">
+      <span id="comboPill" class="combo-pill">COMBO x2!</span>
+      <div class="coin-pill" id="coinPill">🪙 <span id="coinVal" class="coin-num">320</span></div>
+      <button class="rpg-btn sm cyan" onclick="openCodex()">👥 图鉴</button>
+      <button class="rpg-btn sm" style="background:#ffe49e;" onclick="openTipsModal()">📖 五口诀</button>
+      <button class="rpg-btn sm wood" id="bgmBtn" onclick="toggleBgm()">🎵 音乐:关</button>
+      <button class="rpg-btn sm wood" id="skyBtn" onclick="toggleManualSky()">☀ 明亮</button>
+      <button class="rpg-btn sm wood" id="toggleViewBtn" onclick="togglePanelView()">👁 全景</button>
+      <button class="rpg-btn sm wood" id="shakeBtn" onclick="toggleShake()">震动:100%</button>
+      <button class="rpg-btn sm wood" id="soundBtn" onclick="toggleSound()">音效:开</button>
+      <button class="rpg-btn sm wood" id="motionBtn" onclick="toggleReducedMotion()">动效:全</button>
+      <button class="rpg-btn sm wood" onclick="confirmReset()">重开</button>
+    </div>
+  </header>
+
+  <div class="bottom-tip">点击广场空地放爆米花/紫金星芒 · 快捷键 ← → 切关 / 0-8 直跳 / G 图鉴 / H 全景 / M 静音 / Esc 关闭</div>
+
+  <!-- 全景模式恢复按钮 -->
+  <button id="restorePanelBtn" class="rpg-btn green" onclick="togglePanelView()">📜 展开任务卡继续闯关</button>
+
+  <!-- 悬浮羊皮纸 RPG 任务面板 -->
+  <section id="panelOverlay" class="center-mode">
+    <div class="parchment" id="stageContainer"></div>
+  </section>
+
+  <!-- 故事五口诀快捷弹窗（联动 07_故事五口诀_课堂图解卡_v3.html） -->
+  <div id="tipsModal" class="modal-backdrop" onclick="if(event.target===this) closeTipsModal()">
+    <div class="modal-box" style="max-width:780px;">
+      <div class="modal-head">
+        <div style="font-size:16px;font-weight:900;color:var(--brass-bright);">📖 小导演 5 句魔法口诀（把六幕大片借成 3 镜 15 秒）</div>
+        <button class="rpg-btn sm red" onclick="closeTipsModal()">✕ 关闭</button>
+      </div>
+      <div style="padding:14px 18px;background:var(--paper);color:var(--ink);font-size:13px;line-height:1.65;overflow-y:auto;max-height:70vh;">
+        <div style="display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:12px;">
+          <div style="background:#fff;border-left:4px solid #2b4c8c;padding:8px 12px;border-radius:4px;"><strong>01 一开场，有变化！</strong> —— 第一秒就要打破平静（如「开始拍摄」亮起、2D 跳出变 3D），别先刷牙吃早饭。</div>
+          <div style="background:#fff;border-left:4px solid #2b4c8c;padding:8px 12px;border-radius:4px;"><strong>02 前后要变样！</strong> —— 一场戏开头与结尾状态必须变（明亮广场 → 暂停裂开、冻结转暗）。</div>
+          <div style="background:#fff;border-left:4px solid #2b4c8c;padding:8px 12px;border-radius:4px;"><strong>03 偏偏要「没想到」！</strong> —— 反派蓄力以为稳赢 → 墨墨机甲里合场记板「咔嚓」七彩胶片炮反杀！</div>
+          <div style="background:#fff;border-left:4px solid #2b4c8c;padding:8px 12px;border-radius:4px;"><strong>04 让主角做个看得见的选择！</strong> —— 两人喷泉边对视点头、举书拉画布，没台词也能看懂决心。</div>
+          <div style="background:#fff;border-left:4px solid #2b4c8c;padding:8px 12px;border-radius:4px;"><strong>05 结局靠自己挣，别靠天上掉！</strong> —— 合体星光炮里的四位伙伴，全靠第 3 幕主角举书拉画布请来。</div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-top:2px dashed #c8ae85;padding-top:10px;">
+          <span style="font-size:12px;color:var(--ink-soft);">💡 课前独立放大讲解时，可直接打开完整图解卡网页：</span>
+          <a class="rpg-btn sm cyan" href="./story_5tips_v3.html" target="_blank" style="text-decoration:none;">↗ 打开独立五口诀图解卡 v3</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 角色与道具图鉴弹窗（9 角色 + 3 道具 + 3 场景，像素版 ↔ 3D 原图一键对比） -->
+  <div id="codexModal" class="modal-backdrop" onclick="if(event.target===this) closeCodex()">
+    <div class="codex-box">
+      <div class="codex-head">
+        <div style="font-size:17px;font-weight:900;">👥 电影王国角色与道具图鉴（复古像素版 ↔ 原版 3D 设定图）</div>
+        <button class="rpg-btn sm red" onclick="closeCodex()">✕ 关闭 (Esc)</button>
+      </div>
+      <div class="codex-toolbar">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;" id="codexTabs"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <span style="font-size:12px;font-weight:900;color:var(--wood);">全局显示：</span>
+          <button class="rpg-btn sm" id="modePxBtn" onclick="setCodexMode('pixel')">👾 复古像素版</button>
+          <button class="rpg-btn sm wood" id="modeRawBtn" style="display:none;" onclick="setCodexMode('raw')">🎬 原版 3D 图</button>
+        </div>
+      </div>
+      <div class="codex-body" id="codexBody"></div>
+    </div>
+  </div>
+
+  <!-- 剧照 / 角色对比滑杆全屏灯箱 -->
+  <div id="lightbox" onclick="if(event.target===this) closeLightbox()">
+    <div id="lightboxStage" style="width:100%;display:flex;flex-direction:column;align-items:center;gap:10px;"></div>
+    <div id="lightboxCaption"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;" id="lightboxActions"></div>
+  </div>
+
+<script>
+/* =========================================================
+   0. 电影王国真实资产清单（9 角色 + 3 道具 + 3 场景 + 成片剧照）
+========================================================= */
+const ASSETS = {
+  bgBright:    './kingdom_assets/bg_bright_px.jpg',
+  bgBrightBug: './kingdom_assets/bg_bright_bug_px.png',
+  bgDark:      './kingdom_assets/bg_dark_px.jpg',
+  propBook:    './kingdom_assets/prop_book_px.jpg',
+  propCanvas:  './kingdom_assets/prop_canvas_px.png',
+  propStaff:   './kingdom_assets/prop_staff_px.png',
+  clipIntro:        './kingdom_assets/clip_intro_px.jpg',
+  clipVillains:     './kingdom_assets/clip_villains_px.jpg',
+  clipHeroes:       './kingdom_assets/clip_heroes_px.jpg',
+  clipBattleGlitch: './kingdom_assets/clip_battle_glitch_px.jpg',
+  clipBattleFixed:  './kingdom_assets/clip_battle_fixed_px.jpg',
+  clipPopcorn:      './kingdom_assets/clip_popcorn_px.jpg',
+  clipFinale:       './kingdom_assets/clip_finale_px.jpg'
+};
+
+const CODEX_ITEMS = [
+  // 9 位真实角色
+  { id: 'momo', cat: 'chars', role: '主角', name: '墨墨', px: './kingdom_assets/avatar_momo.png', raw: '', ratio: 'square',
+    desc: '深蓝透明玻璃墨水瓶小男孩，木塞插着白羽毛，穿牛仔蓝 T 恤和棕色灯芯绒背带裤。' },
+  { id: 'tutu', cat: 'chars', role: '主角', name: '涂涂', px: './kingdom_assets/avatar_tutu.png', raw: '', ratio: 'square',
+    desc: '珠光奶油颜料瓶小女孩，金属螺旋盖插着沾白颜料的毛笔，穿粉色波点裙。' },
+  { id: 'dragon', cat: 'chars', role: '伙伴', name: '中国神龙', px: './kingdom_assets/avatar_dragon.png', raw: '', ratio: 'square',
+    desc: '翡翠绿与金色鳞片交织的中国神龙，脚踏五彩祥云，由涂涂骑乘迎战乱码怪。' },
+  { id: 'mecha', cat: 'chars', role: '伙伴', name: '蓝金机甲', px: './kingdom_assets/avatar_mecha.png', raw: '', ratio: 'square',
+    desc: '圆润蓝金配色的顶开玻璃座舱机甲，胸口发着蓝色水滴核心，由墨墨驾驶。' },
+  { id: 'astro', cat: 'chars', role: '伙伴', name: '宇航员', px: './kingdom_assets/avatar_astro.png', raw: '', ratio: 'square',
+    desc: '褐发小男孩，身穿彩虹饰边宇航服，背着星空背包，脚踩反重力滑板掷出金色音符球。' },
+  { id: 'dino', cat: 'chars', role: '伙伴', name: '霸王龙', px: './kingdom_assets/avatar_dino.png', raw: '', ratio: 'square',
+    desc: '戴着复古黄铜飞行员护目镜的绿色霸王龙，一马当先撞碎寒冰封锁。' },
+  { id: 'glitch', cat: 'villains', role: '反派', name: '乱码怪', px: './kingdom_assets/avatar_glitch.png', raw: '', ratio: 'square',
+    desc: '戴彩色马赛克小丑帽的胖乎乎捣蛋怪，挥舞像素锤把画面敲成乱码。' },
+  { id: 'mute', cat: 'villains', role: '反派', name: '静音怪', px: './kingdom_assets/avatar_mute.png', raw: '', ratio: 'square',
+    desc: '黑紫烟雾组成的无嘴怪，最喜欢吸走广场上所有的音符和笑声。' },
+  { id: 'pause', cat: 'villains', role: 'BOSS', name: '静止魔王', px: './kingdom_assets/avatar_pause.png', raw: '', ratio: 'square',
+    desc: '头戴青铜齿轮王冠，肩披寒冰水晶护肩，胸口闪着蓝色「⏸」暂停核心。' },
+  // 3 件道具
+  { id: 'book', cat: 'props', role: '道具', name: '剧本魔法书', px: './kingdom_assets/prop_book_px.jpg', raw: '', ratio: 'wide',
+    desc: '翻开就能锁定故事大纲、角色特征与空镜场景卡的金色魔法书。' },
+  { id: 'canvas', cat: 'props', role: '道具', name: '无限画布 4 金卡', px: './kingdom_assets/prop_canvas_px.png', raw: '', ratio: 'wide',
+    desc: '铺开神龙、机甲、宇航员、霸王龙 4 张金卡的超大魔法乐高桌面。' },
+  { id: 'staff', cat: 'props', role: '道具', name: '寒冰静止权杖', px: './kingdom_assets/prop_staff_px.png', raw: '', ratio: 'wide',
+    desc: '静止魔王高举的权杖，释放出紫色暂停阵冰封整个电影王国广场。' },
+  // 3 大场景与海报
+  { id: 'bright_plaza', cat: 'scenes', role: '场景', name: '明亮电影王国广场', px: './kingdom_assets/bg_bright_px.jpg', raw: '', ratio: 'wide',
+    desc: '阳光灿烂、金色胶片丝带环绕的中央广场，喷泉与热气球迎接小导演入场。' },
+  { id: 'dark_plaza', cat: 'scenes', role: '场景', name: '黑暗电影王国广场', px: './kingdom_assets/bg_dark_px.jpg', raw: '', ratio: 'wide',
+    desc: '雷云密布、地砖裂开紫色「⏸」暂停阵的危机广场，等待英雄们反击点亮！' },
+  { id: 'finale', cat: 'scenes', role: '海报', name: '大结局庆典合影', px: './kingdom_assets/clip_finale_px.jpg', raw: '', ratio: 'wide',
+    desc: '静止魔王炸成漫天金色爆米花雨后，广场恢复明亮，墨墨涂涂与伙伴欢呼合影！' }
+];
+
+function getCodex(id) {
+  return CODEX_ITEMS.find(x => x.id === id);
+}
+
+/* =========================================================
+   1. 打击感 / 果汁感引擎（game-feel：Trauma 震动 + 闪光 + 爆米花粒子 + 飘字）
+========================================================= */
+const Feedback = (() => {
+  let trauma = 0, decay = 2.1, strength = 1.0, t = 0, last = performance.now();
+  let reducedMotion = false;
+  const rig = document.getElementById('cameraRig');
+  const fx = document.getElementById('fxLayer');
+  const flash = document.getElementById('flashOverlay');
+  const particles = [], floats = [];
+
+  function addTrauma(a) { if (!reducedMotion) trauma = Math.min(1, trauma + Math.max(0, a)); }
+  function setStrength(v) { strength = v; }
+  function getStrength() { return strength; }
+  function setReducedMotion(v) { reducedMotion = !!v; }
+  function isReducedMotion() { return reducedMotion; }
+
+  function burst(x, y, count, colors, isPopcorn = false) {
+    const n = reducedMotion ? Math.max(4, Math.floor(count * 0.35)) : count;
+    for (let i = 0; i < n; i++) {
+      const el = document.createElement('div');
+      const sz = isPopcorn ? (7 + Math.floor(Math.random() * 8)) : (5 + Math.floor(Math.random() * 6));
+      el.className = 'fx-particle';
+      el.style.width = sz + 'px';
+      el.style.height = (isPopcorn && i % 3 === 0 ? Math.round(sz * 0.85) : sz) + 'px';
+      el.style.background = colors[i % colors.length];
+      if (isPopcorn && i % 2 === 0) el.style.borderRadius = '2px';
+      fx.appendChild(el);
+      const a = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.6;
+      const spd = isPopcorn ? (110 + Math.random() * 290) : (80 + Math.random() * 210);
+      particles.push({
+        el, x, y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - (isPopcorn ? 175 : 95),
+        age: 0,
+        life: (isPopcorn ? 0.85 : 0.48) + Math.random() * 0.45,
+        rot: Math.random() * 360
+      });
+    }
+    while (particles.length > 120) {
+      const old = particles.shift();
+      if (old && old.el) old.el.remove();
+    }
+  }
+
+  function popcornRain(count = 48) {
+    const W = window.innerWidth, H = window.innerHeight;
+    const cols = ['#fff4d6', '#ffd978', '#ffec9e', '#ffffff', '#ff9db8', '#3be09a', '#4cd4f5'];
+    burst(W * 0.5, H * 0.52, count, cols, true);
+    setTimeout(() => burst(W * 0.25, H * 0.36, Math.round(count * 0.6), cols, true), 150);
+    setTimeout(() => burst(W * 0.75, H * 0.36, Math.round(count * 0.6), cols, true), 260);
+  }
+
+  function floatText(x, y, text, color) {
+    const el = document.createElement('div');
+    el.className = 'fx-float';
+    el.textContent = text;
+    el.style.color = color;
+    fx.appendChild(el);
+    floats.push({ el, x, y, vy: -70, age: 0, life: 0.95 });
+  }
+
+  function trigger(tier, x = window.innerWidth / 2, y = window.innerHeight / 2, label = '', color = '#ffd978', flashColor = '#fff6d1') {
+    const cfg = {
+      small:   { tr: 0.16, fl: 0.0,  cnt: 7,  cols: ['#ffd978', '#fff4d6', '#4cd4f5'] },
+      medium:  { tr: 0.38, fl: 0.14, cnt: 15, cols: ['#3be09a', '#ffd978', '#fff4d6', '#4cd4f5'] },
+      large:   { tr: 0.78, fl: 0.28, cnt: 30, cols: ['#ffd978', '#fff4d6', '#ff6e8a', '#3be09a', '#4cd4f5', '#b98aff'] },
+      purple:  { tr: 0.62, fl: 0.24, cnt: 22, cols: ['#b98aff', '#7d4dff', '#9fe8ff', '#ffd978'] }
+    }[tier] || { tr: 0.16, fl: 0, cnt: 6, cols: ['#ffd978'] };
+    if (strength > 0 && !reducedMotion) addTrauma(cfg.tr);
+    if (cfg.fl > 0 && strength >= 0.35 && !reducedMotion) {
+      flash.style.background = flashColor;
+      flash.style.opacity = String(cfg.fl * strength);
+      setTimeout(() => { flash.style.opacity = '0'; }, 95);
+    }
+    burst(x, y, cfg.cnt, cfg.cols, tier === 'large');
+    if (label) floatText(x, y - 16, label, color);
+  }
+
+  let baseCam = { tx: 0, ty: 0, scale: 1.0 };
+  function setCamera(tx, ty, scale) {
+    baseCam = { tx, ty, scale };
+    rig.style.transform = `translate(${tx}%, ${ty}%) scale(${scale})`;
+  }
+
+  function tick(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (trauma > 0 && strength > 0 && !reducedMotion) {
+      trauma = Math.max(0, trauma - decay * dt);
+      const s = trauma * trauma * strength;
+      t += dt * 44;
+      const ox = Math.sin(t * 1.7) * 12 * s;
+      const oy = Math.sin(t * 2.3) * 9 * s;
+      const rot = Math.sin(t * 1.3) * 0.8 * s;
+      rig.style.transition = 'none';
+      rig.style.transform = `translate(calc(${baseCam.tx}% + ${ox.toFixed(1)}px), calc(${baseCam.ty}% + ${oy.toFixed(1)}px)) scale(${baseCam.scale}) rotate(${rot.toFixed(2)}deg)`;
+    } else if (rig.style.transition === 'none') {
+      rig.style.transition = 'transform 0.85s cubic-bezier(0.22, 1, 0.36, 1)';
+      rig.style.transform = `translate(${baseCam.tx}%, ${baseCam.ty}%) scale(${baseCam.scale})`;
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i]; p.age += dt;
+      if (p.age >= p.life) { p.el.remove(); particles.splice(i, 1); continue; }
+      p.vy += 430 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += 240 * dt;
+      p.el.style.transform = `translate(${p.x}px, ${p.y}px) rotate(${p.rot}deg)`;
+      p.el.style.opacity = (1 - p.age / p.life).toFixed(2);
+    }
+    for (let i = floats.length - 1; i >= 0; i--) {
+      const f = floats[i]; f.age += dt;
+      if (f.age >= f.life) { f.el.remove(); floats.splice(i, 1); continue; }
+      f.y += f.vy * dt; f.vy *= 0.94;
+      f.el.style.transform = `translate(${f.x}px, ${f.y}px) translateX(-50%)`;
+      f.el.style.opacity = (1 - Math.pow(f.age / f.life, 2)).toFixed(2);
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+  return { trigger, popcornRain, floatText, setStrength, getStrength, setCamera, setReducedMotion, isReducedMotion };
+})();
+
+/* =========================================================
+   2. 五层电影王国像素动态氛围引擎（纯离线零 CDN，类 Three.js 景深层叠）
+      明亮：阳光丁达尔光束 + 微风丝线/花瓣 + 喷泉星尘 + 漂浮云影 + 爆米花烟花
+      黑暗：暗紫翻涌烟雾 + 斜吹寒风冰晶 + 锯齿紫红闪电 + 紫金破魔星芒
+========================================================= */
+const AmbientFX = (() => {
+  const cv = document.getElementById('ambientCanvas');
+  const ctx = cv.getContext('2d');
+  const lightningEl = document.getElementById('lightningOverlay');
+  let W = 0, H = 0;
+  let isDark = false;
+  let clickCount = 0, clickTimer = null;
+  let rayPhase = 0;
+  let boltPath = null, boltAlpha = 0;
+
+  const fireflies = [];
+  const sparks = [];
+  const windRibbons = [];
+  const petals = [];
+  const smokes = [];
+  const rockets = [];
+  const fwParticles = [];
+  let finaleShow = false;
+  let finaleTimer = null;
+
+  function resize() { W = cv.width = window.innerWidth; H = cv.height = window.innerHeight; }
+  window.addEventListener('resize', resize);
+  resize();
+
+  for (let i = 0; i < 42; i++) {
+    fireflies.push({
+      x: Math.random() * W, y: Math.random() * H,
+      r: 1.5 + Math.random() * 2.2,
+      vx: (Math.random() - 0.5) * 16,
+      vy: (Math.random() - 0.5) * 14,
+      p: Math.random() * Math.PI * 2
+    });
+  }
+  for (let i = 0; i < 9; i++) {
+    windRibbons.push({
+      x: Math.random() * W, y: H * (0.14 + Math.random() * 0.68),
+      len: 95 + Math.random() * 130,
+      amp: 6 + Math.random() * 10,
+      spd: 70 + Math.random() * 90,
+      phase: Math.random() * Math.PI * 2,
+      a: 0.14 + Math.random() * 0.14
+    });
+  }
+  for (let i = 0; i < 20; i++) {
+    petals.push({
+      x: Math.random() * W, y: Math.random() * H,
+      vx: 28 + Math.random() * 34, vy: 16 + Math.random() * 22,
+      rx: 3.5 + Math.random() * 2.5, ry: 1.8 + Math.random() * 1.4,
+      rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 2.6,
+      p: Math.random() * Math.PI * 2
+    });
+  }
+  for (let i = 0; i < 14; i++) {
+    smokes.push({
+      x: Math.random() * W, y: H * (0.56 + Math.random() * 0.42),
+      r: 55 + Math.random() * 68,
+      vx: (Math.random() - 0.5) * 16,
+      vy: -5 - Math.random() * 9,
+      a: 0.08 + Math.random() * 0.10,
+      seed: Math.random() * Math.PI * 2
+    });
+  }
+
+  function setDark(v) {
+    isDark = !!v;
+    document.body.classList.toggle('dark-sky', isDark);
+    const btn = document.getElementById('skyBtn');
+    if (btn) btn.textContent = isDark ? '🌙 黑暗' : '☀ 明亮';
+    if (typeof ThemeBgm !== 'undefined') ThemeBgm.syncTheme(isDark);
+  }
+
+  const MAX_ROCKETS = 4;
+  const MAX_FW_PARTICLES = 180;
+
+  function launchRocket(targetX, targetY) {
+    if (document.hidden) return;
+    if (rockets.length >= MAX_ROCKETS) return;
+    const x0 = Math.max(40, Math.min(W - 40, targetX + (Math.random() - 0.5) * 60));
+    const y0 = H + 12;
+    const tY = Math.max(H * 0.12, Math.min(H * 0.52, targetY));
+    const flight = 0.65 + Math.random() * 0.25;
+    const g = 260;
+    const vy0 = (tY - y0 - 0.5 * g * flight * flight) / flight;
+    const vx0 = (targetX - x0) / flight;
+    const palettes = [
+      ['#ffd978', '#fff4d6', '#ff9f43'],
+      ['#ff6e8a', '#ffd2dc', '#ffbe76'],
+      ['#3be09a', '#b8ffe0', '#ffd978'],
+      ['#4cd4f5', '#d0f6ff', '#a29bfe'],
+      ['#c99eff', '#fff0ff', '#ffd978']
+    ];
+    rockets.push({
+      x: x0, y: y0, vx: vx0, vy: vy0, g,
+      age: 0, flight,
+      trail: [],
+      pal: palettes[Math.floor(Math.random() * palettes.length)]
+    });
+    if (AudioEngine.isEnabled()) AudioEngine.tone(420, 0.22, 'sine', 0.02);
+  }
+
+  function explodeRocket(x, y, pal) {
+    const count = Feedback.isReducedMotion() ? 18 : 30;
+    const doubleRing = Math.random() > 0.5;
+    for (let i = 0; i < count; i++) {
+      const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.12;
+      const spd = 85 + Math.random() * 130;
+      fwParticles.push({
+        x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+        age: 0, life: 0.95 + Math.random() * 0.45,
+        col: pal[i % pal.length],
+        trail: [], sz: 2.6 + Math.random() * 1.4
+      });
+    }
+    if (doubleRing) {
+      for (let i = 0; i < 12; i++) {
+        const a = (Math.PI * 2 * i) / 12;
+        const spd = 45 + Math.random() * 35;
+        fwParticles.push({
+          x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+          age: 0, life: 0.72 + Math.random() * 0.25,
+          col: '#ffffff', trail: [], sz: 2.0
+        });
+      }
+    }
+    // 硬上限保护：超出时裁剪最旧粒子，绝不无限堆积卡死
+    if (fwParticles.length > MAX_FW_PARTICLES) {
+      fwParticles.splice(0, fwParticles.length - MAX_FW_PARTICLES);
+    }
+    if (AudioEngine.isEnabled()) {
+      AudioEngine.noise(0.26, 0.04);
+      AudioEngine.tone(110, 0.14, 'triangle', 0.03);
+    }
+  }
+
+  function setFinaleShow(on) {
+    finaleShow = !!on;
+    if (finaleTimer) { clearTimeout(finaleTimer); finaleTimer = null; }
+    if (!finaleShow) {
+      // 离开第 8 关或重开时，立刻清空在途火箭，避免跨关残留炸裂
+      rockets.length = 0;
+      fwParticles.length = 0;
+      return;
+    }
+    if (!Feedback.isReducedMotion()) {
+      const loopShow = () => {
+        if (!finaleShow || (typeof state !== 'undefined' && state.step !== 8)) {
+          finaleShow = false; finaleTimer = null; return;
+        }
+        // 页面在后台或当前粒子偏多时不发射，杜绝切后台积压爆屏
+        if (!document.hidden && rockets.length < 2 && fwParticles.length < 120) {
+          launchRocket(W * (0.18 + Math.random() * 0.64), H * (0.15 + Math.random() * 0.32));
+        }
+        finaleTimer = setTimeout(loopShow, 2100 + Math.random() * 1400);
+      };
+      finaleTimer = setTimeout(loopShow, 450);
+    }
+  }
+
+  // 标签页切到后台时清空在途火箭，防止切回瞬间同时炸裂
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      rockets.length = 0;
+      fwParticles.length = 0;
+    }
+  });
+
+  function generateBolt() {
+    const startX = W * (0.28 + Math.random() * 0.44);
+    const pts = [{ x: startX, y: 0 }];
+    let cx = startX, cy = 0;
+    const segs = 9;
+    for (let i = 1; i <= segs; i++) {
+      cx += (Math.random() - 0.5) * 68;
+      cy += (H * 0.52) / segs;
+      pts.push({ x: Math.round(cx), y: Math.round(cy) });
+    }
+    boltPath = pts;
+    boltAlpha = 1.0;
+  }
+
+  function launchBurst(x, y, forcePopcorn = false) {
+    if (document.hidden) return;
+    const usePopcorn = forcePopcorn || !isDark;
+    const cols = usePopcorn
+      ? ['#fff4d6', '#ffd978', '#ffec9e', '#ffffff', '#ff8fb1', '#3be09a']
+      : ['#b98aff', '#8a4dff', '#ffd978', '#9fe8ff', '#ffffff'];
+    const cnt = Feedback.isReducedMotion() ? 10 : 22;
+    for (let i = 0; i < cnt; i++) {
+      const a = (Math.PI * 2 * i) / cnt + Math.random() * 0.28;
+      const spd = 65 + Math.random() * 150;
+      sparks.push({
+        x, y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - (usePopcorn ? 58 : 30),
+        life: 0.78 + Math.random() * 0.35,
+        age: 0,
+        sz: usePopcorn ? (4 + Math.floor(Math.random() * 4)) : (3 + Math.floor(Math.random() * 4)),
+        col: cols[i % cols.length]
+      });
+    }
+    if (sparks.length > 160) sparks.splice(0, sparks.length - 160);
+  }
+
+  document.getElementById('worldViewport').addEventListener('click', (e) => {
+    if (e.target.closest('.map-pin')) return;
+    if (typeof state !== 'undefined' && state.step === 8) {
+      launchRocket(e.clientX, e.clientY);
+      return;
+    }
+    AudioEngine.pop();
+    launchBurst(e.clientX, e.clientY, false);
+    clickCount++;
+    clearTimeout(clickTimer);
+    clickTimer = setTimeout(() => { clickCount = 0; }, 1600);
+    if (clickCount >= 5) {
+      Feedback.floatText(e.clientX, e.clientY - 14, isDark ? `紫金星芒 ×${clickCount}!` : `爆米花 ×${clickCount}!`, isDark ? '#d9b5ff' : '#ffd978');
+    }
+  });
+
+  // 黑暗广场定时劈下像素锯齿紫红闪电 + 微雷鸣
+  function scheduleLightning() {
+    const delay = 3800 + Math.random() * 4600;
+    setTimeout(() => {
+      if (isDark && !document.hidden && !Feedback.isReducedMotion()) {
+        generateBolt();
+        AudioEngine.thunder();
+        lightningEl.style.opacity = '0.78';
+        setTimeout(() => { lightningEl.style.opacity = '0.18'; }, 75);
+        setTimeout(() => { lightningEl.style.opacity = '0.52'; }, 135);
+        setTimeout(() => { lightningEl.style.opacity = '0'; }, 240);
+      }
+      scheduleLightning();
+    }, delay);
+  }
+  scheduleLightning();
+
+  function drawSunRays() {
+    rayPhase += 0.008;
+    ctx.save();
+    for (let i = 0; i < 4; i++) {
+      const baseX = W * (0.22 + i * 0.18) + Math.sin(rayPhase + i * 1.4) * 38;
+      const wTop = 44 + i * 8;
+      const wBot = 135 + i * 18;
+      const grad = ctx.createLinearGradient(baseX, 0, baseX + 110, H * 0.85);
+      grad.addColorStop(0, 'rgba(255, 240, 180, 0.14)');
+      grad.addColorStop(0.55, 'rgba(255, 226, 145, 0.05)');
+      grad.addColorStop(1, 'rgba(255, 226, 145, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(baseX - wTop / 2, 0);
+      ctx.lineTo(baseX + wTop / 2, 0);
+      ctx.lineTo(baseX + wBot, H * 0.88);
+      ctx.lineTo(baseX - wBot * 0.2, H * 0.88);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawSmokeAndMist() {
+    ctx.save();
+    smokes.forEach(s => {
+      s.seed += 0.015;
+      s.x += (isDark ? s.vx - 9 : s.vx + 7) * 0.016;
+      s.y += s.vy * 0.016;
+      if (s.y < H * 0.34) { s.y = H * 0.98; s.x = Math.random() * W; }
+      if (s.x < -120) s.x = W + 100;
+      if (s.x > W + 120) s.x = -100;
+      // 柔和多层羽化云团（彻底替代生硬矩形）
+      const lifeFade = Math.min(1, (H - s.y) / (H * 0.22)) * Math.min(1, (s.y - H * 0.32) / (H * 0.2));
+      const alphaBase = (isDark ? s.a * 1.45 : s.a * 0.65) * Math.max(0, lifeFade);
+      if (alphaBase <= 0.005) return;
+      const puffs = [
+        { ox: -s.r * 0.42, oy: Math.sin(s.seed) * 6, rr: s.r * 0.72 },
+        { ox: 0,           oy: -s.r * 0.14 + Math.cos(s.seed * 0.8) * 5, rr: s.r * 0.92 },
+        { ox: s.r * 0.45,  oy: Math.sin(s.seed + 1.5) * 6, rr: s.r * 0.68 }
+      ];
+      puffs.forEach(pf => {
+        const g = ctx.createRadialGradient(s.x + pf.ox, s.y + pf.oy, pf.rr * 0.08, s.x + pf.ox, s.y + pf.oy, pf.rr);
+        if (isDark) {
+          g.addColorStop(0, `rgba(148, 92, 218, ${(alphaBase * 1.1).toFixed(3)})`);
+          g.addColorStop(0.55, `rgba(92, 54, 152, ${(alphaBase * 0.52).toFixed(3)})`);
+          g.addColorStop(1, 'rgba(70, 38, 120, 0)');
+        } else {
+          g.addColorStop(0, `rgba(255, 252, 240, ${(alphaBase * 0.9).toFixed(3)})`);
+          g.addColorStop(0.6, `rgba(232, 245, 255, ${(alphaBase * 0.35).toFixed(3)})`);
+          g.addColorStop(1, 'rgba(232, 245, 255, 0)');
+        }
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(s.x + pf.ox, s.y + pf.oy, pf.rr, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    });
+    ctx.restore();
+  }
+
+  function drawWindAndPetals() {
+    ctx.save();
+    // 曲线飘带风痕：两头尖细透明、中段柔弧微亮
+    windRibbons.forEach(w => {
+      w.phase += 0.04;
+      w.x += (isDark ? -w.spd * 1.35 : w.spd) * 0.016;
+      w.y += (isDark ? 14 : 3) * 0.016;
+      if (w.x > W + 180) { w.x = -180; w.y = H * (0.12 + Math.random() * 0.68); }
+      if (w.x < -180) { w.x = W + 180; w.y = H * (0.12 + Math.random() * 0.68); }
+      if (w.y > H) w.y = H * 0.15;
+      const dir = isDark ? -1 : 1;
+      const x1 = w.x, y1 = w.y + Math.sin(w.phase) * w.amp;
+      const x2 = w.x + w.len * 0.5 * dir, y2 = w.y - Math.cos(w.phase * 1.1) * w.amp * 1.3;
+      const x3 = w.x + w.len * dir, y3 = w.y + Math.sin(w.phase + 1.8) * w.amp;
+      const grad = ctx.createLinearGradient(x1, y1, x3, y3);
+      if (isDark) {
+        grad.addColorStop(0, 'rgba(186, 165, 255, 0)');
+        grad.addColorStop(0.5, `rgba(205, 192, 255, ${(w.a * 1.3).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(186, 165, 255, 0)');
+      } else {
+        grad.addColorStop(0, 'rgba(255, 252, 238, 0)');
+        grad.addColorStop(0.5, `rgba(255, 252, 238, ${w.a.toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(255, 252, 238, 0)');
+      }
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = isDark ? 2.2 : 1.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.quadraticCurveTo(x2, y2, x3, y3);
+      ctx.stroke();
+    });
+    // 椭圆翻滚旋转花瓣 / 寒冰晶屑
+    petals.forEach(p => {
+      p.p += 0.055;
+      p.rot += p.vr * 0.016;
+      p.x += (isDark ? -p.vx * 1.65 : p.vx + Math.sin(p.p) * 16) * 0.016;
+      p.y += (isDark ? p.vy * 1.9 : p.vy) * 0.016;
+      if (p.x > W + 24) p.x = -14;
+      if (p.x < -24) p.x = W + 14;
+      if (p.y > H + 24) { p.y = -14; p.x = Math.random() * W; }
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.globalAlpha = isDark ? 0.72 : 0.78;
+      ctx.fillStyle = isDark ? '#bfe8ff' : (p.rx > 4.6 ? '#ffe28a' : '#ffc2d9');
+      ctx.beginPath();
+      if (isDark) {
+        ctx.moveTo(0, -p.rx); ctx.lineTo(p.ry, 0); ctx.lineTo(0, p.rx); ctx.lineTo(-p.ry, 0); ctx.closePath();
+      } else {
+        ctx.ellipse(0, 0, p.rx, p.ry, 0, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.restore();
+    });
+    ctx.restore();
+  }
+
+  function updateAndDrawFireworks() {
+    const dt = 0.016;
+    for (let i = rockets.length - 1; i >= 0; i--) {
+      const r = rockets[i];
+      r.trail.push({ x: r.x, y: r.y });
+      if (r.trail.length > 14) r.trail.shift();
+      r.age += dt;
+      r.x += r.vx * dt;
+      r.y += r.vy * dt;
+      r.vy += r.g * dt;
+      // 画发光金色上升拖尾
+      for (let j = 1; j < r.trail.length; j++) {
+        const t = j / r.trail.length;
+        ctx.strokeStyle = `rgba(255, 224, 130, ${(t * 0.85).toFixed(2)})`;
+        ctx.lineWidth = t * 3.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(r.trail[j - 1].x, r.trail[j - 1].y);
+        ctx.lineTo(r.trail[j].x, r.trail[j].y);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#fff9d6';
+      ctx.beginPath(); ctx.arc(r.x, r.y, 3.2, 0, Math.PI * 2); ctx.fill();
+      if (r.age >= r.flight) {
+        explodeRocket(r.x, r.y, r.pal);
+        rockets.splice(i, 1);
+      }
+    }
+    for (let i = fwParticles.length - 1; i >= 0; i--) {
+      const p = fwParticles[i];
+      p.trail.push({ x: p.x, y: p.y });
+      if (p.trail.length > 8) p.trail.shift();
+      p.age += dt;
+      if (p.age >= p.life) { fwParticles.splice(i, 1); continue; }
+      p.vx *= 0.975; p.vy = p.vy * 0.975 + 95 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      const alpha = 1 - Math.pow(p.age / p.life, 1.4);
+      if (p.trail.length > 1) {
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.65;
+        ctx.strokeStyle = p.col;
+        ctx.lineWidth = Math.max(1, p.sz * 0.75);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.trail[0].x, p.trail[0].y);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.col;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.sz * 0.75, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawBolt() {
+    if (!boltPath || boltAlpha <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = boltAlpha;
+    ctx.strokeStyle = '#ff99ff';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    boltPath.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
+    boltAlpha -= 0.06;
+  }
+
+  function loop() {
+    ctx.clearRect(0, 0, W, H);
+    const reduced = Feedback.isReducedMotion();
+
+    if (!reduced) {
+      if (!isDark) drawSunRays();
+      drawSmokeAndMist();
+      drawWindAndPetals();
+      if (isDark) drawBolt();
+    }
+
+    fireflies.forEach(f => {
+      f.x += f.vx * 0.016; f.y += f.vy * 0.016; f.p += 0.04;
+      if (f.x < 0) f.x = W; if (f.x > W) f.x = 0;
+      if (f.y < 0) f.y = H; if (f.y > H) f.y = 0;
+      ctx.save();
+      ctx.globalAlpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(f.p));
+      ctx.fillStyle = isDark ? (f.r > 2.5 ? '#c394ff' : '#9fe8ff') : '#ffe994';
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    });
+    updateAndDrawFireworks();
+    ctx.globalAlpha = 1;
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i]; s.age += 0.016;
+      if (s.age >= s.life) { sparks.splice(i, 1); continue; }
+      s.x += s.vx * 0.016; s.y += s.vy * 0.016; s.vy += 155 * 0.016;
+      ctx.globalAlpha = 1 - s.age / s.life;
+      ctx.fillStyle = '#241d22';
+      ctx.fillRect(Math.round(s.x) - 1, Math.round(s.y) - 1, s.sz + 2, s.sz + 2);
+      ctx.fillStyle = s.col;
+      ctx.fillRect(Math.round(s.x), Math.round(s.y), s.sz, s.sz);
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(loop);
+  }
+  loop();
+
+  return {
+    setDark,
+    getDark: () => isDark,
+    launchRocket,
+    setFinaleShow,
+    celebrate: (forcePopcorn = true) => {
+      const rounds = Feedback.isReducedMotion() ? 2 : 5;
+      for (let k = 0; k < rounds; k++) {
+        setTimeout(() => launchBurst(W * (0.18 + Math.random() * 0.64), H * (0.18 + Math.random() * 0.36), forcePopcorn), k * 210);
+      }
+    }
+  };
+})();
+
+/* =========================================================
+   3. 8-BIT 合成音效 + 多轨 MIDI 音序配乐引擎（纯离线零 CDN）
+========================================================= */
+const AudioEngine = (() => {
+  let ctx = null, enabled = true;
+  function getCtx() {
+    if (!ctx && (window.AudioContext || window.webkitAudioContext)) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    return ctx;
+  }
+  function tone(f, d = 0.08, type = 'square', v = 0.055, delay = 0) {
+    if (!enabled) return;
+    const c = getCtx(); if (!c) return;
+    if (c.state === 'suspended') c.resume();
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, c.currentTime + delay);
+    g.gain.setValueAtTime(v, c.currentTime + delay);
+    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + delay + d);
+    o.connect(g); g.connect(c.destination);
+    o.start(c.currentTime + delay); o.stop(c.currentTime + delay + d);
+  }
+  function noise(d = 0.18, v = 0.06, delay = 0) {
+    if (!enabled) return;
+    const c = getCtx(); if (!c) return;
+    if (c.state === 'suspended') c.resume();
+    const len = Math.floor(c.sampleRate * d);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = c.createBufferSource(); src.buffer = buf;
+    const flt = c.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 320;
+    const g = c.createGain(); g.gain.setValueAtTime(v, c.currentTime + delay);
+    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + delay + d);
+    src.connect(flt); flt.connect(g); g.connect(c.destination);
+    src.start(c.currentTime + delay);
+  }
+  return {
+    getCtx, tone, noise,
+    setEnabled(v) { enabled = !!v; if (!v) MidiBgm.stop(); },
+    isEnabled() { return enabled; },
+    click() { tone(520, 0.05, 'square', 0.045); },
+    pop() { tone(680 + Math.random() * 260, 0.06, 'triangle', 0.05); },
+    thunder() { noise(0.55, 0.045); tone(68, 0.42, 'sawtooth', 0.025); },
+    ok() { tone(523, 0.07, 'square', 0.055, 0); tone(659, 0.07, 'square', 0.055, 0.06); tone(784, 0.14, 'square', 0.065, 0.12); },
+    err() { tone(210, 0.12, 'sawtooth', 0.055, 0); tone(150, 0.18, 'sawtooth', 0.055, 0.09); },
+    darkHit() { tone(165, 0.22, 'sawtooth', 0.07, 0); tone(110, 0.34, 'triangle', 0.08, 0.08); },
+    coin() { tone(988, 0.06, 'square', 0.05, 0); tone(1319, 0.13, 'square', 0.05, 0.06); },
+    fanfare() { [523, 659, 784, 1046, 1319].forEach((f, i) => tone(f, 0.16, 'square', 0.06, i * 0.085)); }
+  };
+})();
+
+/* =========================================================
+   3A. 双轨 MP3 场景背景音乐（明亮广场.mp3 ↔ 黑暗广场.mp3 自动淡入淡出）
+========================================================= */
+const ThemeBgm = (() => {
+  const brightAudio = new Audio('./kingdom_assets/bgm_bright.mp3');
+  const darkAudio   = new Audio('./kingdom_assets/bgm_dark.mp3');
+  brightAudio.loop = true; darkAudio.loop = true;
+  brightAudio.volume = 0;  darkAudio.volume = 0;
+
+  let enabled = true;     // 用户期望播放状态
+  let unlocked = false;   // 是否已收到首次用户手势（满足浏览器自动播放策略）
+  let ducked = false;     // 第 6 关 MIDI 试听期间临时让路暂停
+  let currentDark = false;
+  let fadeTimer = null;
+  const TARGET_VOL = 0.42;
+
+  function updateBtn() {
+    const btn = document.getElementById('bgmBtn');
+    if (!btn) return;
+    if (ducked) { return; } // MIDI 正在播放时由 MidiBgm 更新文字
+    if (!enabled || !AudioEngine.isEnabled()) {
+      btn.textContent = '🎵 音乐:关';
+      btn.className = 'rpg-btn sm wood';
+    } else if (!unlocked) {
+      btn.textContent = '🎵 音乐:待点开';
+      btn.className = 'rpg-btn sm wood';
+    } else {
+      btn.textContent = currentDark ? '🎵 黑暗曲' : '🎵 明亮曲';
+      btn.className = 'rpg-btn sm green';
+    }
+  }
+
+  function applyCrossfade() {
+    if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null; }
+    const shouldPlay = enabled && unlocked && !ducked && AudioEngine.isEnabled();
+    const toBright = shouldPlay && !currentDark;
+    const toDark   = shouldPlay && currentDark;
+    if (toBright) brightAudio.play().catch(() => {});
+    if (toDark)   darkAudio.play().catch(() => {});
+    fadeTimer = setInterval(() => {
+      const step = 0.04;
+      const bTarget = toBright ? TARGET_VOL : 0;
+      const dTarget = toDark   ? TARGET_VOL : 0;
+      brightAudio.volume = Math.max(0, Math.min(TARGET_VOL, brightAudio.volume + (bTarget > brightAudio.volume ? step : -step)));
+      darkAudio.volume   = Math.max(0, Math.min(TARGET_VOL, darkAudio.volume   + (dTarget > darkAudio.volume   ? step : -step)));
+      const done = Math.abs(brightAudio.volume - bTarget) < 0.01 && Math.abs(darkAudio.volume - dTarget) < 0.01;
+      if (done) {
+        brightAudio.volume = bTarget; darkAudio.volume = dTarget;
+        if (!toBright) brightAudio.pause();
+        if (!toDark)   darkAudio.pause();
+        clearInterval(fadeTimer); fadeTimer = null;
+      }
+    }, 45);
+    updateBtn();
+  }
+
+  function unlock() {
+    if (unlocked) return;
+    unlocked = true;
+    applyCrossfade();
+  }
+  window.addEventListener('pointerdown', unlock, { once: true });
+  window.addEventListener('keydown', unlock, { once: true });
+
+  return {
+    syncTheme(isDark) {
+      currentDark = !!isDark;
+      applyCrossfade();
+    },
+    setDucked(v) {
+      ducked = !!v;
+      applyCrossfade();
+    },
+    toggle() {
+      unlocked = true;
+      if (!AudioEngine.isEnabled()) {
+        AudioEngine.setEnabled(true);
+        document.getElementById('soundBtn').textContent = '音效:开';
+        enabled = true;
+      } else {
+        enabled = !enabled;
+      }
+      applyCrossfade();
+    },
+    syncMute() { applyCrossfade(); },
+    updateBtn
+  };
+})();
+
+/* =========================================================
+   3B. 离线多轨 MIDI 音序配乐引擎（3 首不同主题循环曲，仅供第 6 关试听）
+========================================================= */
+const MidiBgm = (() => {
+  const TRACKS = {
+    symphony: {
+      name: '奇幻交响乐', stepMs: 250,
+      melody: [523,0,659,784, 880,0,784,659, 698,0,659,587, 523,0,392,0, 523,0,659,784, 1046,0,880,784, 784,659,587,523, 523,0,0,0],
+      bass:   [131,0,196,0,   175,0,131,0,   147,0,196,0,   131,0,196,0,   131,0,196,0,   220,0,175,0,    196,0,196,0,     131,0,0,0],
+      wave: 'triangle', bassWave: 'sawtooth', vol: 0.045, bassVol: 0.022, drums: false
+    },
+    chip: {
+      name: '8-bit 复古电子', stepMs: 185,
+      melody: [659,784,1046,784, 659,784,1175,1046, 587,698,880,698, 523,659,784,659, 659,784,1046,1319, 1175,1046,880,784, 698,880,1046,880, 784,0,659,0],
+      bass:   [165,0,165,0,     165,0,196,0,       147,0,147,0,     131,0,131,0,     165,0,165,0,       220,0,196,0,       175,0,175,0,       196,0,131,0],
+      wave: 'square', bassWave: 'triangle', vol: 0.032, bassVol: 0.03, drums: true
+    },
+    drums: {
+      name: '燃情春晚鼓点', stepMs: 215,
+      melody: [587,659,740,880, 880,0,740,659, 587,0,880,988, 1175,0,988,880, 740,880,988,1175, 988,880,740,659, 587,587,659,740, 587,0,0,0],
+      bass:   [147,0,147,147,   220,0,147,0,   147,0,185,0,   220,0,147,0,    147,0,147,147,    220,0,185,0,    147,147,220,0,    147,0,0,0],
+      wave: 'square', bassWave: 'triangle', vol: 0.035, bassVol: 0.032, drums: 'festive'
+    }
+  };
+  let timer = null, step = 0, current = null;
+
+  function play(key) {
+    if (!TRACKS[key] || !AudioEngine.isEnabled()) return;
+    if (current === key && timer) return;
+    stop();
+    ThemeBgm.setDucked(true); // 试听 MIDI 时临时静音 MP3 背景乐，不串音！
+    current = key;
+    step = 0;
+    const tr = TRACKS[key];
+    const btn = document.getElementById('bgmBtn');
+    if (btn) { btn.textContent = `🎹 试听:${tr.name}`; btn.className = 'rpg-btn sm cyan'; }
+    timer = setInterval(() => {
+      if (!AudioEngine.isEnabled()) { stop(); return; }
+      const m = tr.melody[step % tr.melody.length];
+      const b = tr.bass[step % tr.bass.length];
+      if (m > 0) AudioEngine.tone(m, tr.stepMs / 1000 * 0.82, tr.wave, tr.vol);
+      if (b > 0) AudioEngine.tone(b, tr.stepMs / 1000 * 0.9, tr.bassWave, tr.bassVol);
+      if (tr.drums === true) {
+        if (step % 4 === 0) AudioEngine.tone(95, 0.09, 'sine', 0.06);
+        if (step % 4 === 2) AudioEngine.noise(0.06, 0.03);
+      } else if (tr.drums === 'festive') {
+        if (step % 2 === 0) AudioEngine.tone(110, 0.11, 'triangle', 0.065);
+        if (step % 4 === 1 || step % 4 === 3) AudioEngine.noise(0.08, 0.035);
+        if (step % 8 === 0) AudioEngine.tone(1480, 0.09, 'sine', 0.025);
+      }
+      step++;
+    }, tr.stepMs);
+  }
+  function stop() {
+    if (timer) { clearInterval(timer); timer = null; }
+    const wasPlaying = current !== null;
+    current = null;
+    if (wasPlaying) ThemeBgm.setDucked(false); // 停止试听后自动恢复当前广场 MP3！
+    else ThemeBgm.updateBtn();
+  }
+  return { play, stop, getCurrent: () => current, TRACKS };
+})();
+
+function toggleBgm() {
+  if (MidiBgm.getCurrent()) { MidiBgm.stop(); return; }
+  ThemeBgm.toggle();
+}
+
+function openTipsModal() {
+  AudioEngine.click();
+  document.getElementById('tipsModal').classList.add('show');
+}
+function closeTipsModal() {
+  document.getElementById('tipsModal').classList.remove('show');
+}
+
+function toggleSound() {
+  const n = !AudioEngine.isEnabled();
+  AudioEngine.setEnabled(n);
+  document.getElementById('soundBtn').textContent = n ? '音效:开' : '音效:关';
+  if (typeof ThemeBgm !== 'undefined') ThemeBgm.syncMute();
+  savePrefs();
+  if (n) AudioEngine.click();
+}
+function toggleShake() {
+  const cur = Feedback.getStrength();
+  const n = cur >= 1 ? 0.35 : (cur > 0 ? 0 : 1);
+  Feedback.setStrength(n);
+  document.getElementById('shakeBtn').textContent = `震动:${Math.round(n * 100)}%`;
+  savePrefs();
+  AudioEngine.click();
+}
+function toggleReducedMotion() {
+  const n = !Feedback.isReducedMotion();
+  Feedback.setReducedMotion(n);
+  document.getElementById('motionBtn').textContent = n ? '动效:减' : '动效:全';
+  savePrefs();
+  AudioEngine.click();
+}
+
+let manualSkyOverride = null; // null = 跟随剧情; 'bright' / 'dark' = 教师手动切换
+function syncSkyForStep(step, withPulse = false) {
+  let dark;
+  if (manualSkyOverride === 'bright') dark = false;
+  else if (manualSkyOverride === 'dark') dark = true;
+  else {
+    // 剧情规则：0、1 关明亮；2-6 关及第 7 关返工前黑暗；第 7 关批准返工卡瞬间切回明亮；8 关明亮！
+    dark = (step >= 2 && step <= 6) || (step === 7 && !state.rework.repaired);
+  }
+  const changed = dark !== AmbientFX.getDark();
+  AmbientFX.setDark(dark);
+  if (withPulse && changed && dark && !Feedback.isReducedMotion()) {
+    const wave = document.getElementById('pauseWave');
+    wave.classList.remove('pulse');
+    void wave.offsetWidth;
+    wave.classList.add('pulse');
+    AudioEngine.darkHit();
+    Feedback.trigger('purple', window.innerWidth / 2, window.innerHeight * 0.6, '紫色「⏸」阵降临!', '#d3adff', '#9c6bff');
+  }
+}
+function toggleManualSky() {
+  AudioEngine.click();
+  const nextDark = !AmbientFX.getDark();
+  manualSkyOverride = nextDark ? 'dark' : 'bright';
+  AmbientFX.setDark(nextDark);
+  Feedback.floatText(window.innerWidth / 2, 92, nextDark ? '预览：黑暗广场' : '预览：明亮广场', nextDark ? '#d3adff' : '#ffd978');
+}
+
+/* =========================================================
+   4. 全景视图 / 镜头聚焦 / 角色与道具图鉴（支持 3D ↔ 像素对比滑杆）
+========================================================= */
+let panelCollapsed = false;
+function togglePanelView() {
+  AudioEngine.click();
+  panelCollapsed = !panelCollapsed;
+  document.getElementById('panelOverlay').classList.toggle('collapsed', panelCollapsed);
+  document.getElementById('restorePanelBtn').classList.toggle('show', panelCollapsed);
+  document.getElementById('toggleViewBtn').textContent = panelCollapsed ? '📜 任务卡' : '👁 全景';
+  if (panelCollapsed) Feedback.setCamera(0, 0, 1.0);
+  else focusCameraForStep(state.step);
+}
+
+function focusCameraForStep(step) {
+  if (panelCollapsed) { Feedback.setCamera(0, 0, 1.0); return; }
+  if (step === 0)      Feedback.setCamera(0, 0, 1.0);
+  else if (step <= 2)  Feedback.setCamera(4, 2, 1.1);
+  else if (step <= 4)  Feedback.setCamera(2, 4, 1.12);
+  else if (step === 5) Feedback.setCamera(-2, 4, 1.12);
+  else if (step <= 7)  Feedback.setCamera(-3, 2, 1.1);
+  else                 Feedback.setCamera(0, 0, 1.02);
+}
+
+/* --- 图鉴弹窗 --- */
+let codexTab = 'chars'; // chars | villains | props | scenes
+let codexMode = 'pixel'; // pixel | raw
+
+function openCodex(tab) {
+  AudioEngine.click();
+  if (tab) codexTab = tab;
+  renderCodex();
+  document.getElementById('codexModal').classList.add('show');
+}
+function closeCodex() {
+  document.getElementById('codexModal').classList.remove('show');
+}
+function setCodexTab(t) { AudioEngine.click(); codexTab = t; renderCodex(); }
+function setCodexMode(m) {
+  m = 'pixel';
+  AudioEngine.click();
+  codexMode = m;
+  document.getElementById('modePxBtn').className = m === 'pixel' ? 'rpg-btn sm' : 'rpg-btn sm wood';
+  document.getElementById('modeRawBtn').className = m === 'raw' ? 'rpg-btn sm' : 'rpg-btn sm wood';
+  renderCodex();
+}
+
+function renderCodex() {
+  const tabs = [
+    { id: 'chars',    label: '主角与伙伴 (6)' },
+    { id: 'villains', label: '反派阵营 (3)' },
+    { id: 'props',    label: '魔法道具 (3)' },
+    { id: 'scenes',   label: '广场与海报 (3)' }
+  ];
+  document.getElementById('codexTabs').innerHTML = tabs.map(t =>
+    `<button class="rpg-btn sm ${codexTab === t.id ? 'green' : 'wood'}" onclick="setCodexTab('${t.id}')">${t.label}</button>`
+  ).join('');
+
+  const REAL_MODELED = new Set(['momo', 'tutu', 'glitch', 'mute', 'pause', 'dragon', 'mecha', 'astro', 'dino', 'book', 'canvas', 'staff', 'bright_plaza', 'dark_plaza']);
+  const list = CODEX_ITEMS.filter(x => x.cat === codexTab);
+  document.getElementById('codexBody').innerHTML = list.map(it => {
+    const src = codexMode === 'pixel' ? it.px : it.raw;
+    const imgCls = codexMode === 'pixel' ? '' : 'raw-img';
+    const wide = it.ratio === 'wide';
+    const isReal = REAL_MODELED.has(it.id);
+    const badge = codexMode === 'raw' ? '原版 3D' : (isReal ? '✨ 真像素建模' : '⏳ 待配额重置重绘');
+    const badgeCls = codexMode === 'raw' ? 'good' : (isReal ? 'good' : 'purple');
+    return `
+      <div class="codex-card" onclick="openLightbox('${src}','${it.name}（${it.role}）— ${it.desc}', ${codexMode === 'pixel'})">
+        <div class="codex-img-wrap ${wide ? 'wide' : ''}">
+          <img class="${imgCls}" src="${src}" alt="${it.name}"/>
+          <span class="clip-badge ${badgeCls}">${badge}</span>
+        </div>
+        <div class="codex-meta">
+          <div class="codex-name"><span>${it.name}</span><span class="opt-tag" style="margin:0;">${it.role}</span></div>
+          <div class="codex-desc">${it.desc}</div>
+          <div style="font-size:11px;font-weight:900;color:var(--ink-soft);margin-top:5px;">🔍 点击查看大图（已按要求移除伪抖动对比滑杆）</div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+/* --- 灯箱：支持普通剧照放大 + 像素/3D 左右对比滑杆 --- */
+let currentCompare = null;
+
+function openLightbox(src, caption, isPixel = true) {
+  AudioEngine.click();
+  currentCompare = null;
+  document.getElementById('lightboxStage').innerHTML = `<img class="lb-img ${isPixel ? 'px' : 'raw-img'}" src="${src}" alt="${caption}"/>`;
+  document.getElementById('lightboxCaption').textContent = caption;
+  document.getElementById('lightboxActions').innerHTML = `<button class="rpg-btn sm wood" onclick="closeLightbox()">关闭 (Esc)</button>`;
+  document.getElementById('lightbox').classList.add('show');
+}
+
+function openCompareLightbox(itemId) {
+  const it = getCodex(itemId);
+  if (!it) return;
+  AudioEngine.click();
+  currentCompare = { leftSrc: it.px, rightSrc: it.raw, leftLabel: '👾 复古像素版', rightLabel: '🎬 原版 3D 设定图', rightIsRaw: true, ratio: it.ratio, pct: 50, mode: 'slider', caption: `${it.name}（${it.role}）— ${it.desc}` };
+  renderCompareLightbox();
+  document.getElementById('lightbox').classList.add('show');
+}
+
+function openClipCompareLightbox(leftSrc, rightSrc, leftLabel, rightLabel, caption) {
+  AudioEngine.click();
+  currentCompare = { leftSrc, rightSrc, leftLabel, rightLabel, rightIsRaw: false, ratio: 'wide', pct: 50, mode: 'slider', caption };
+  renderCompareLightbox();
+  document.getElementById('lightbox').classList.add('show');
+}
+
+function setCompareMode(mode) {
+  if (!currentCompare) return;
+  AudioEngine.click();
+  currentCompare.mode = mode;
+  renderCompareLightbox();
+}
+
+function renderCompareLightbox() {
+  const c = currentCompare;
+  if (!c) return;
+  const stage = document.getElementById('lightboxStage');
+  if (c.mode === 'left') {
+    stage.innerHTML = `<img class="lb-img px" src="${c.leftSrc}" alt="${c.leftLabel}"/>`;
+  } else if (c.mode === 'right') {
+    stage.innerHTML = `<img class="lb-img ${c.rightIsRaw ? 'raw-img' : 'px'}" src="${c.rightSrc}" alt="${c.rightLabel}"/>`;
+  } else {
+    stage.innerHTML = `
+      <div class="compare-slider ${c.ratio === 'square' ? 'square' : ''}" id="cmpSlider">
+        <img class="${c.rightIsRaw ? 'raw-img' : 'px'}" src="${c.rightSrc}" alt="${c.rightLabel}"/>
+        <div class="compare-top-clip" id="cmpClip" style="clip-path: inset(0 ${100 - c.pct}% 0 0);">
+          <img class="px" src="${c.leftSrc}" alt="${c.leftLabel}"/>
+        </div>
+        <div class="compare-handle" id="cmpHandle" style="left:${c.pct}%;"><div class="compare-knob">↔</div></div>
+        <span class="compare-tag left">${c.leftLabel}</span>
+        <span class="compare-tag right">${c.rightLabel}</span>
+      </div>`;
+    bindSliderDrag();
+  }
+  document.getElementById('lightboxCaption').textContent = c.caption;
+  document.getElementById('lightboxActions').innerHTML = `
+    <button class="rpg-btn sm ${c.mode === 'left' ? '' : 'wood'}" onclick="setCompareMode('left')">${c.leftLabel}</button>
+    <button class="rpg-btn sm ${c.mode === 'slider' ? 'green' : 'wood'}" onclick="setCompareMode('slider')">↔ 左右对比滑杆</button>
+    <button class="rpg-btn sm ${c.mode === 'right' ? '' : 'wood'}" onclick="setCompareMode('right')">${c.rightLabel}</button>
+    <button class="rpg-btn sm red" onclick="closeLightbox()">✕ 关闭</button>`;
+}
+
+function bindSliderDrag() {
+  const el = document.getElementById('cmpSlider');
+  if (!el) return;
+  let dragging = false;
+  function updateAt(clientX) {
+    const r = el.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(100, ((clientX - r.left) / r.width) * 100));
+    currentCompare.pct = pct;
+    const clip = document.getElementById('cmpClip');
+    const handle = document.getElementById('cmpHandle');
+    if (clip) clip.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+    if (handle) handle.style.left = pct + '%';
+  }
+  el.addEventListener('pointerdown', (e) => { dragging = true; el.setPointerCapture(e.pointerId); updateAt(e.clientX); });
+  el.addEventListener('pointermove', (e) => { if (dragging) updateAt(e.clientX); });
+  el.addEventListener('pointerup', () => { dragging = false; });
+}
+
+function closeLightbox() {
+  document.getElementById('lightbox').classList.remove('show');
+  currentCompare = null;
+}
+
+/* =========================================================
+   5. 游戏状态 / 存档 / 通用组件
+========================================================= */
+const SAVE_KEY = 'kingdomPixelSave_v2';
+const PREF_KEY = 'kingdomPixelPrefs_v2';
+
+const STEPS = [
+  { id: 0, label: '入场' },
+  { id: 1, label: '1.故事' },
+  { id: 2, label: '2.三开关' },
+  { id: 3, label: '3.魔法书' },
+  { id: 4, label: '4.镜头表' },
+  { id: 5, label: '5.拍视频' },
+  { id: 6, label: '6.配乐' },
+  { id: 7, label: '7.返工卡' },
+  { id: 8, label: '8.大结局' }
+];
+
+let state = {};
+function freshState() {
+  return {
+    step: 0, maxReached: 0, coins: 320, combo: 0,
+    orderSolved: false,
+    ratioOk: false, durationOk: false, audioMode: null,
+    cardStage: 0,
+    bugsFixed: { b1: false, b2: false, b3: false },
+    clips: {
+      c1: { generated: false, approved: false },
+      c2: { generated: false, markedIssue: false },
+      c3: { generated: false, approved: false }
+    },
+    seqOk: false, bgm: null, stitched: false,
+    rework: { target: null, maxTries: null, preserveOk: false, repaired: false },
+    bonusClaimed: false
+  };
+}
+
+function saveState() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (_) {}
+}
+function loadState() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Object.assign(freshState(), parsed);
+  } catch (_) { return null; }
+}
+function savePrefs() {
+  try {
+    localStorage.setItem(PREF_KEY, JSON.stringify({
+      sound: AudioEngine.isEnabled(),
+      shake: Feedback.getStrength(),
+      reduced: Feedback.isReducedMotion()
+    }));
+  } catch (_) {}
+}
+function loadPrefs() {
+  const sysReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  try {
+    const raw = localStorage.getItem(PREF_KEY);
+    const p = raw ? JSON.parse(raw) : null;
+    const sound = p && typeof p.sound === 'boolean' ? p.sound : true;
+    const shake = p && typeof p.shake === 'number' ? p.shake : (sysReduced ? 0 : 1);
+    const reduced = p && typeof p.reduced === 'boolean' ? p.reduced : !!sysReduced;
+    AudioEngine.setEnabled(sound);
+    Feedback.setStrength(shake);
+    Feedback.setReducedMotion(reduced);
+    document.getElementById('soundBtn').textContent = sound ? '音效:开' : '音效:关';
+    document.getElementById('shakeBtn').textContent = `震动:${Math.round(shake * 100)}%`;
+    document.getElementById('motionBtn').textContent = reduced ? '动效:减' : '动效:全';
+  } catch (_) {}
+}
+
+function updateCoins(delta, evt) {
+  state.coins += delta;
+  document.getElementById('coinVal').textContent = state.coins;
+  saveState();
+  const pill = document.getElementById('coinPill').getBoundingClientRect();
+  const x = evt && evt.clientX ? evt.clientX : pill.left + pill.width / 2;
+  const y = evt && evt.clientY ? evt.clientY : pill.top + 10;
+  if (delta > 0) Feedback.trigger('medium', x, y, `+${delta}🪙`, '#3be09a');
+  if (delta < 0) Feedback.trigger(delta <= -40 ? 'large' : 'small', x, y, `${delta}🪙`, '#ff5c7c');
+}
+
+function claimEmergencyCoins(e) {
+  if (state.coins >= 50) return;
+  AudioEngine.fanfare();
+  updateCoins(100, e);
+  showFb('fbCoinHelp', 'ok', '📚 复习 5 条铁律完成，剧组补贴 +100 金币！继续放心拍片！');
+  render();
+}
+
+function combo(ok) {
+  const el = document.getElementById('comboPill');
+  if (ok) {
+    state.combo++;
+    if (state.combo >= 2) { el.textContent = `COMBO x${state.combo}!`; el.classList.add('show'); }
+  } else {
+    state.combo = 0;
+    el.classList.remove('show');
+  }
+}
+
+function showFb(id, type, html) {
+  const box = document.getElementById(id);
+  if (!box) return;
+  box.className = `fb show ${type}`;
+  box.innerHTML = html;
+}
+
+function dialogBar(charId, text, villain = false) {
+  const it = getCodex(charId);
+  if (!it) return '';
+  return `
+    <div class="dialog-bar ${villain ? 'villain' : ''}">
+      <div class="dialog-avatar" onclick="openLightbox('${it.px}','${it.name}（${it.role}）— ${it.desc}',true)" title="点击放大查看角色">
+        <img class="px" src="${it.px}" alt="${it.name}"/>
+      </div>
+      <div>
+        <span class="dialog-name">${it.name} · ${it.role}</span>
+        <div class="dialog-text">${text}</div>
+      </div>
+    </div>`;
+}
+
+function goStep(idx, fromLoad = false) {
+  if (idx < 0 || idx > 8) return;
+  if (!fromLoad) AudioEngine.click();
+  const prev = state.step;
+  if (prev !== idx) MidiBgm.stop(); // 离开当前关卡立刻停止 MIDI 试听，避免干扰正式背景音乐
+  state.step = idx;
+  if (idx > state.maxReached) state.maxReached = idx;
+  manualSkyOverride = null; // 切关恢复剧情天象，教师仍可再手动点 ☀/🌙
+  if (panelCollapsed && !fromLoad) togglePanelView();
+  focusCameraForStep(idx);
+  syncSkyForStep(idx, !fromLoad && prev < 2 && idx >= 2);
+  AmbientFX.setFinaleShow(idx === 8);
+  saveState();
+  render();
+}
+
+function confirmReset() {
+  if (confirm('确定清空当前闯关进度，重新从入场开始吗？')) resetGame();
+}
+
+function resetGame() {
+  AudioEngine.click();
+  MidiBgm.stop();
+  AmbientFX.setFinaleShow(false);
+  state = freshState();
+  manualSkyOverride = null;
+  saveState();
+  document.getElementById('coinVal').textContent = state.coins;
+  document.getElementById('comboPill').classList.remove('show');
+  if (panelCollapsed) togglePanelView();
+  focusCameraForStep(0);
+  syncSkyForStep(0, false);
+  render();
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { closeLightbox(); closeCodex(); closeTipsModal(); return; }
+  if (document.getElementById('lightbox').classList.contains('show')) {
+    if (currentCompare && currentCompare.mode === 'slider') {
+      if (e.key === 'ArrowLeft') { currentCompare.pct = Math.max(0, currentCompare.pct - 5); renderCompareLightbox(); }
+      if (e.key === 'ArrowRight') { currentCompare.pct = Math.min(100, currentCompare.pct + 5); renderCompareLightbox(); }
+    }
+    return;
+  }
+  if (document.getElementById('codexModal').classList.contains('show')) return;
+  if (document.getElementById('tipsModal').classList.contains('show')) return;
+  if (e.key === 'ArrowRight' && state.step < 8) goStep(state.step + 1);
+  else if (e.key === 'ArrowLeft' && state.step > 0) goStep(state.step - 1);
+  else if (e.key.toLowerCase() === 'm') toggleSound();
+  else if (e.key.toLowerCase() === 'h') togglePanelView();
+  else if (e.key.toLowerCase() === 'g') openCodex();
+  else if (/^[0-8]$/.test(e.key)) goStep(parseInt(e.key, 10));
+});
+
+function updatePinsAndDots() {
+  document.getElementById('coinVal').textContent = state.coins;
+  document.getElementById('stepDots').innerHTML = STEPS.map((s, i) =>
+    `<div class="step-dot ${i === state.step ? 'active' : (i < state.maxReached ? 'done' : '')}" onclick="goStep(${i})">${s.label}</div>`
+  ).join('');
+
+  const pinMap = [
+    ['pin-story',  1, 2],
+    ['pin-book',   3, 4],
+    ['pin-battle', 5, 5],
+    ['pin-edit',   6, 8]
+  ];
+  pinMap.forEach(([id, lo, hi]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.toggle('active', state.step >= lo && state.step <= hi);
+    el.classList.toggle('done', state.maxReached > hi);
+  });
+}
+
+function render() {
+  updatePinsAndDots();
+  const overlay = document.getElementById('panelOverlay');
+  overlay.classList.toggle('center-mode', state.step === 0);
+
+  const c = document.getElementById('stageContainer');
+  c.classList.remove('panel-enter');
+  void c.offsetWidth;
+  c.classList.add('panel-enter');
+
+  switch (state.step) {
+    case 0: r0(c); break;
+    case 1: r1(c); break;
+    case 2: r2(c); break;
+    case 3: r3(c); break;
+    case 4: r4(c); break;
+    case 5: r5(c); break;
+    case 6: r6(c); break;
+    case 7: r7(c); break;
+    case 8: r8(c); break;
+  }
+}
+
+/* =========================================================
+   6. 八关完整剧情与互动玩法（100% 电影王国世界观 + 5 条铁律）
+========================================================= */
+
+/* --- 0. 序幕·明亮广场迎宾大厅 --- */
+function r0(c) {
+  const cast = ['momo', 'tutu', 'dragon', 'mecha', 'astro', 'dino', 'glitch', 'mute', 'pause'];
+  c.innerHTML = `
+    <div style="text-align:center;">
+      <span class="stage-kicker">WAYTOAGI · 少儿 AI 春晚 2026</span>
+      <h1 style="font-size:26px;font-weight:900;color:var(--ink);margin:6px 0 6px;">🏰 AI 魔法电影王国：复古像素大闯关</h1>
+      <p style="font-size:13.5px;color:var(--ink-soft);line-height:1.55;max-width:700px;margin:0 auto 10px;">
+        墨墨和涂涂从书桌绘本跳进了<strong>电影王国中央广场</strong>！静止魔王正带着乱码怪、静音怪封锁广场——<br>
+        带上 <strong style="background:#fff1b8;padding:1px 6px;border:1.5px solid #8a6418;border-radius:4px;color:#3e281d;">320 枚金币</strong>，按 <strong>8 步流水线</strong> 和 <strong>5 条铁律</strong> 集结伙伴，打碎「⏸」暂停阵，赢回阳光与爆米花烟花！
+      </p>
+      <div class="avatar-row">
+        ${cast.map(id => {
+          const it = getCodex(id);
+          return `<div class="mini-avatar" title="${it.name}（点击查看大图）" onclick="openLightbox('${it.px}','${it.name}（${it.role}）— ${it.desc}',true)"><img class="px" src="${it.px}" alt="${it.name}"/></div>`;
+        }).join('')}
+      </div>
+      <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:5px;font-size:11px;font-weight:900;margin:8px 0 14px;">
+        <span class="opt-tag">1.故事大纲</span>→<span class="opt-tag">2.开机三开关</span>→<span class="opt-tag">3.三卡审定</span>→<span class="opt-tag">4.七列镜头表</span>→<span class="opt-tag">5.逐镜拍视频</span>→<span class="opt-tag">6.拼接配乐</span>→<span class="opt-tag">7.终检返工卡</span>→<span class="opt-tag">8.庆典海报</span>
+      </div>
+      <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+        <button class="rpg-btn green" style="font-size:15.5px;padding:10px 22px;" onclick="goStep(1)">▶ 推开广场大门，开始闯关！</button>
+        <button class="rpg-btn cyan" onclick="openCodex()">👥 角色与道具图鉴 (像素↔3D)</button>
+        <button class="rpg-btn wood" onclick="togglePanelView()">👁 先逛逛明亮广场</button>
+      </div>
+    </div>`;
+}
+
+/* --- 1. 带着故事来（明亮广场） --- */
+function r1(c) {
+  c.innerHTML = `
+    <div class="stage-head">
+      <div><span class="stage-kicker">第 1 关 · 明亮广场启程｜铁律 1</span><h2 class="stage-title">带着「完整故事」来，不要只带一张图！</h2></div>
+      <div class="stage-rule">流水线只做有角色、有冲突、有多镜头叙事的短片</div>
+    </div>
+    ${dialogBar('momo', '“我和涂涂刚从书桌绘本跳出来，广场现在阳光灿烂！先选出真正能开拍的<strong>电影故事任务</strong>吧！”')}
+    <div class="grid-2">
+      <div class="card-opt" onclick="pickOrder(event,this,'A')"><span class="opt-tag">来访需求 A</span><div class="opt-h">画一张“霸王龙微信头像”</div><div class="opt-p">只要单张静态图片，没有角色动作和剧情冲突。</div></div>
+      <div class="card-opt" onclick="pickOrder(event,this,'B')"><span class="opt-tag">来访需求 B</span><div class="opt-h">设计“少儿电影节发光 Logo”</div><div class="opt-p">只需要一个图标和两行字，没有起承转合。</div></div>
+      <div class="card-opt ${state.orderSolved ? 'correct' : ''}" onclick="pickOrder(event,this,'C')"><span class="opt-tag" style="background:var(--brass-bright);">来访需求 C</span><div class="opt-h">《AI 魔法电影大冒险》多镜头短片</div><div class="opt-p">墨墨和涂涂抵达广场 → 三反派来袭 → 展开无限画布召唤四大伙伴反击 → 轰碎「⏸」核心爆出爆米花雨！</div></div>
+      <div class="card-opt" onclick="pickOrder(event,this,'D')"><span class="opt-tag">来访需求 D</span><div class="opt-h">帮我问 5 句画画咒语怎么写</div><div class="opt-p">不做短片，纯粹咨询提示词怎么改。</div></div>
+    </div>
+    <div id="fb1" class="fb ${state.orderSolved ? 'show ok' : ''}">${state.orderSolved ? '✅ 接单成功！有主角、有反派冲突、有高潮结局，这才是值得开流水线的故事！（+20 金币）' : ''}</div>
+    <div class="panel-footer">
+      <button class="rpg-btn wood sm" onclick="goStep(0)">◀ 返回序幕</button>
+      <button class="rpg-btn green" id="next1" ${state.orderSolved ? '' : 'disabled'} onclick="goStep(2)">下一关：雷云降临·定死三件事 ▶</button>
+    </div>`;
+}
+function pickOrder(e, el, k) {
+  if (state.orderSolved) return;
+  if (k === 'C') {
+    AudioEngine.ok(); combo(true); state.orderSolved = true; el.classList.add('correct');
+    updateCoins(20, e); AmbientFX.celebrate(true);
+    saveState();
+    showFb('fb1', 'ok', '✅ 接单成功！只有 <strong>需求 C</strong> 有角色、有危机、有反击结局！其他三单用单图生图或直接问答就能解决，奖励 +20 金币！');
+    document.getElementById('next1').disabled = false;
+  } else {
+    AudioEngine.err(); combo(false); updateCoins(-10, e); el.classList.add('wrong');
+    const m = { A: '❌ 单张头像 10 秒出图就够了，不用开多镜头电影流水线（-10）。', B: '❌ Logo 没有角色与因果故事（-10）。', D: '❌ 纯问答咨询直接聊就行，不用排剧组（-10）。' };
+    showFb('fb1', 'err', m[k]);
+    setTimeout(() => el.classList.remove('wrong'), 400);
+  }
+}
+
+/* --- 2. 开头定死三件事（黑暗广场降临！） --- */
+function r2(c) {
+  const ready = state.ratioOk && state.durationOk && (state.audioMode === 'silent' || state.audioMode === 'dialogue');
+  c.innerHTML = `
+    <div class="stage-head">
+      <div><span class="stage-kicker">第 2 关 · 黑暗广场危机｜铁律 2</span><h2 class="stage-title">开头定死三件事：「16:9 · 时长 · 音频模式」</h2></div>
+      <div class="stage-rule">比例、时长、音频模式一经锁定，不能中途乱改！</div>
+    </div>
+    ${dialogBar('pause', '“哼哼，我的紫色「⏸」阵已经笼罩广场！先定下开机三件事，选错音频模式我就冻住你们！”', true)}
+    <div class="lock-row">
+      <span class="lock-label">📐 ① 画面比例：</span>
+      <button class="rpg-btn sm ${state.ratioOk ? 'green' : 'wood'}" onclick="lockRatio(event,true)">✅ 16:9 横屏电影比例</button>
+      <button class="rpg-btn sm wood" onclick="lockRatio(event,false)">9:16 竖屏（不配本片场）</button>
+      <span class="lock-label" style="margin-left:10px;">⏱ ② 目标时长：</span>
+      <button class="rpg-btn sm ${state.durationOk ? 'green' : 'wood'}" onclick="lockDur(event,true)">✅ 约 2 分 40 秒 / 多镜分段</button>
+      <button class="rpg-btn sm wood" onclick="lockDur(event,false)">3 小时电影长片</button>
+    </div>
+    <div style="font-size:12.5px;font-weight:900;color:var(--wood);margin-bottom:6px;">🔊 ③ 选择音频模式（最关键！决定全片分镜写法）：</div>
+    <div class="grid-3">
+      <div class="card-opt ${state.audioMode === 'silent' ? 'correct' : ''}" onclick="pickAudio(event,'silent')">
+        <span class="opt-tag" style="background:#3be09a;">推荐默认</span>
+        <div class="opt-h">🔇 静音视觉流 + 配乐/音效</div>
+        <div class="opt-p">纯画面演戏 + 后期配乐音效，<strong>口型风险 = 0</strong>！多角色冒险片首选！</div>
+      </div>
+      <div class="card-opt ${state.audioMode === 'dialogue' ? 'correct' : ''}" onclick="pickAudio(event,'dialogue')">
+        <span class="opt-tag">高阶挑战</span>
+        <div class="opt-h">🗣️ 对白主导（角色张嘴说）</div>
+        <div class="opt-p">全程严格守住<strong>「一镜一人 + 反应切镜」</strong>，防把 A 的台词安到 B 嘴上！</div>
+      </div>
+      <div class="card-opt" onclick="pickAudio(event,'narration')">
+        <span class="opt-tag" style="background:#f05a74;color:#fff;">不支持</span>
+        <div class="opt-h">🎙️ 旁白驱动（全程画外音）</div>
+        <div class="opt-p">从第 1 秒到结尾都靠画外音老师不停念解说词。</div>
+      </div>
+    </div>
+    <div id="fb2" class="fb ${ready ? 'show ok' : ''}">${ready ? `✅ 三件事已锁定：<strong>16:9 横屏 · 分镜多段 · ${state.audioMode === 'silent' ? '静音视觉流（口型风险=0）' : '对白主导（严格一镜一人）'}</strong>` : ''}</div>
+    <div class="panel-footer">
+      <button class="rpg-btn wood sm" onclick="goStep(1)">◀ 上一关</button>
+      <button class="rpg-btn green" ${ready ? '' : 'disabled'} onclick="goStep(3)">下一关：翻开剧本魔法书（三卡审） ▶</button>
+    </div>`;
+}
+function lockRatio(e, ok) {
+  if (!ok) { AudioEngine.err(); combo(false); showFb('fb2', 'err', '🚫 电影王国舞台和大屏投影都是 16:9 横屏哦，请点【16:9 横屏电影比例】！'); return; }
+  AudioEngine.ok(); combo(true); state.ratioOk = true; Feedback.trigger('small', e.clientX, e.clientY, '16:9 ✓', '#3be09a'); saveState(); render();
+}
+function lockDur(e, ok) {
+  if (!ok) { AudioEngine.err(); combo(false); showFb('fb2', 'err', '🚫 3 小时太长啦，AI 短片要按“多镜分段（约 2 分 40 秒成片）”来拍！'); return; }
+  AudioEngine.ok(); combo(true); state.durationOk = true; Feedback.trigger('small', e.clientX, e.clientY, '时长 ✓', '#3be09a'); saveState(); render();
+}
+function pickAudio(e, mode) {
+  if (mode === 'narration') {
+    AudioEngine.err(); combo(false); updateCoins(-10, e);
+    showFb('fb2', 'err', '🚫 <strong>旁白驱动</strong>不支持！请改选【静音视觉流（推荐）】或【对白主导（一镜一人）】（-10）。');
+    return;
+  }
+  AudioEngine.ok(); combo(true); state.audioMode = mode;
+  Feedback.trigger('medium', e.clientX, e.clientY, '音频已锁!', '#3be09a');
+  saveState(); render();
+}
+
+/* --- 3. 剧本魔法书：三卡一步一审确认卡 --- */
+function r3(c) {
+  const cards = [
+    { k: '确认卡 1/3 · 故事大纲卡', who: 'tutu', img: ASSETS.propBook, cap: '剧本魔法书（点击放大）',
+      t: '《AI 魔法电影大冒险》六幕大纲（对应 5 口诀）',
+      b: '序幕：书桌跳进广场（一开场有变化）→ 危机：乱码怪、静音怪、静止魔王冰封广场（前后变样）→ 觉醒：对视举书、无限画布 4 金卡召唤伙伴（看得见的选择）→ 反击与高潮：合场记板星光炮炸出爆米花（没想到+靠自己挣）→ 大结局：广场恢复明亮！',
+      q: '大纲符合 5 句魔法口诀、起承转合清晰，可以盖章批准吗？' },
+    { k: '确认卡 2/3 · 角色卡真实特征核对', who: 'glitch', villain: true, img: './kingdom_assets/avatar_momo.png', cap: '墨墨真像素立绘（全部 9 位角色现已统一完成真像素建模！）',
+      t: '墨墨 · 涂涂 · 三反派 · 四伙伴特征卡',
+      b: '糟糕！乱码怪偷改了角色卡：<strong style="color:var(--red);">把墨墨的“木塞插白羽毛”写成了“插沾白颜料毛笔”，还把涂涂的“粉色波点裙”写成了“棕色灯芯绒背带裤”！</strong>（全员 9 位角色已 100% 统一为高精度手绘像素立绘！）',
+      q: '⚠️ 发现角色特征被调包！怎么处理？' },
+    { k: '确认卡 3/3 · 场景卡空镜检查', who: 'mute', villain: true, img: ASSETS.bgBrightBug, cap: '⚠️ 穿帮证据：原本应无人的空镜广场里，提前画死了 1 个墨墨和 2 只霸王龙！（点击放大）',
+      t: '舞台场景卡：电影王国中央广场',
+      b: '糟糕！你看这张场景卡：<strong style="color:var(--red);">空镜广场里提前画死了 1 个墨墨和 2 只霸王龙！</strong>（正式开拍角色上场时会出现重影穿帮！）',
+      q: '⚠️ 场景卡里提前画死主角了！批准还是驳回清成无人空镜？' }
+  ];
+  const done = state.cardStage >= 3;
+  const cur = cards[Math.min(state.cardStage, 2)];
+  c.innerHTML = `
+    <div class="stage-head">
+      <div><span class="stage-kicker">第 3 关 · 剧本魔法书｜铁律 3</span><h2 class="stage-title">一步一审「确认卡」：先审准，再进镜头表！</h2></div>
+      <div class="stage-rule">大纲 → 角色卡 → 场景卡，修卡片只花 5 金币</div>
+    </div>
+    ${done ? `
+      ${dialogBar('tutu', '“太棒啦！墨墨木塞插白羽毛、涂涂金属盖插白颜料毛笔、空镜广场也清得干干净净，准备展开无限画布！”')}
+      <div style="text-align:center;padding:12px 0;">
+        <div class="stamp" style="font-size:16px;margin-bottom:8px;">APPROVED · 三卡全部审定锁定</div>
+        <div class="grid-3" style="margin-top:8px;">
+          <div class="card-opt correct" style="cursor:default;padding:7px;"><img class="px" src="${ASSETS.propBook}" style="width:100%;aspect-ratio:16/9;object-fit:cover;border:2px solid var(--ink);"/><div style="font-size:12px;font-weight:900;">✅ 故事大纲卡</div></div>
+          <div class="card-opt correct" style="cursor:default;padding:7px;"><div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;"><img class="px" src="./kingdom_assets/avatar_momo.png" style="width:100%;aspect-ratio:1/1;border:2px solid var(--ink);"/><img class="px" src="./kingdom_assets/avatar_tutu.png" style="width:100%;aspect-ratio:1/1;border:2px solid var(--ink);"/></div><div style="font-size:12px;font-weight:900;">✅ 真实特征角色卡</div></div>
+          <div class="card-opt correct" style="cursor:default;padding:7px;"><img class="px" src="${ASSETS.bgBright}" style="width:100%;aspect-ratio:16/9;object-fit:cover;border:2px solid var(--ink);"/><div style="font-size:12px;font-weight:900;">✅ 干净无人空镜卡</div></div>
+        </div>
+      </div>` : `
+      ${dialogBar(cur.who, cur.q, cur.villain)}
+      <div class="grid-2" style="align-items:center;">
+        <div class="clip-frame" onclick="openLightbox('${cur.img}','${cur.cap}',true)">
+          <img class="px" src="${cur.img}" alt="${cur.t}"/>
+          <span class="clip-badge">${cur.k}</span>
+        </div>
+        <div class="card-opt" style="cursor:default;background:#fff;">
+          <span class="opt-tag" style="background:var(--wood);color:var(--brass-bright);">${cur.k}</span>
+          <div class="opt-h" style="font-size:16px;">${cur.t}</div>
+          <div class="opt-p" style="font-size:13px;color:var(--ink);line-height:1.5;">${cur.b}</div>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+            <button class="rpg-btn green sm" onclick="handleCard(event,'approve')">✅ 盖章批准继续</button>
+            <button class="rpg-btn cyan sm" onclick="handleCard(event,'revise')">✏️ 驳回修订 (-5 金币)</button>
+          </div>
+        </div>
+      </div>`}
+    <div id="fb3" class="fb"></div>
+    <div class="panel-footer">
+      <button class="rpg-btn wood sm" onclick="goStep(2)">◀ 上一关</button>
+      <button class="rpg-btn green" ${done ? '' : 'disabled'} onclick="goStep(4)">下一关：无限画布七列镜头表 ▶</button>
+    </div>`;
+}
+function handleCard(e, act) {
+  const s = state.cardStage;
+  if (s === 0 && act === 'approve') {
+    AudioEngine.ok(); combo(true); state.cardStage = 1; saveState();
+    Feedback.trigger('small', e.clientX, e.clientY, '大纲过审!', '#3be09a');
+    render(); showFb('fb3', 'ok', '✅ 大纲确认卡已盖章！现在审查角色卡——睁大眼睛看有没有被乱码怪调包！');
+  } else if (s === 0) {
+    showFb('fb3', 'warn', '💡 这份六幕大纲已经清楚完整，直接点【盖章批准继续】就行！');
+  } else if (s === 1 && act === 'revise') {
+    AudioEngine.ok(); combo(true); updateCoins(-5, e); state.cardStage = 2; saveState();
+    render(); showFb('fb3', 'ok', '✅ 已修订！墨墨=木塞插白羽毛+牛仔蓝T恤棕色背带裤；涂涂=金属螺旋盖插白颜料毛笔+粉色波点裙！统一皮克斯 3D 质感！（-5 金币）');
+  } else if (s === 1) {
+    AudioEngine.err(); combo(false); updateCoins(-15, e);
+    showFb('fb3', 'err', '🚫 特征被乱码怪调包、画风也跑偏啦！请点【驳回修订】（-15）。');
+  } else if (s === 2 && act === 'revise') {
+    AudioEngine.ok(); combo(true); updateCoins(-5, e); state.cardStage = 3; saveState();
+    AmbientFX.celebrate(false);
+    render(); showFb('fb3', 'ok', '✅ 舞台已清成干净无人空镜！角色上场再也不会出现重影穿帮！（-5 金币）');
+  } else {
+    AudioEngine.err(); combo(false); updateCoins(-15, e);
+    showFb('fb3', 'err', '🚫 空镜提前画死主角会导致重影穿帮！请点【驳回修订】清空角色（-15）。');
+  }
+}
+
+/* --- 4. 无限画布七列镜头表（修 3 个文本漏洞） --- */
+function r4(c) {
+  const isD = state.audioMode === 'dialogue';
+  const bug3 = isD ? '⚠️ 墨墨和涂涂同镜同时抢话（违反一镜一人！）' : '⚠️ 涂涂张嘴念 30 字演讲（静音模式禁长对白！）';
+  const fix3 = isD ? '✅ 严格切镜：本镜只留墨墨一人说话' : '✅ 静音纯动作 + 魔法爆破音效（0 口型风险）';
+  const all = state.bugsFixed.b1 && state.bugsFixed.b2 && state.bugsFixed.b3;
+  c.innerHTML = `
+    <div class="stage-head">
+      <div><span class="stage-kicker">第 4 关 · 无限画布与七列镜头表｜铁律 4</span><h2 class="stage-title">点击修好 3 个文本漏洞，省下拍片大金币！</h2></div>
+      <div class="stage-rule">起止位置 · 道具归属 · 音频规则，全在文本阶段锁死</div>
+    </div>
+    ${dialogBar('dragon', '“无限画布展开 4 张金卡！记住，现在改一句话只要 <strong>5 金币</strong>，等拍视频阶段穿帮再重拍一条就要 <strong>50 金币</strong>！”')}
+    <div style="display:grid;grid-template-columns:165px 1fr;gap:10px;align-items:stretch;">
+      <div class="clip-frame" style="aspect-ratio:auto;min-height:145px;" onclick="openLightbox('${ASSETS.propCanvas}','无限画布：神龙、蓝金机甲、宇航员、霸王龙 4 张金卡',true)">
+        <img class="px" src="${ASSETS.propCanvas}" alt="无限画布四金卡"/>
+        <span class="clip-badge purple">4 金卡召唤</span>
+      </div>
+      <div class="table-wrap">
+        <table class="shot-table">
+          <thead><tr><th>① 镜号</th><th>② 景别运镜</th><th>③ 起止位置</th><th>④ 道具归属</th><th>⑤ 桥接动作</th><th>⑥ 台词/音效</th><th>⑦ 时长</th></tr></thead>
+          <tbody>
+            <tr><td><strong>镜头 1</strong></td><td>跟随·俯冲</td><td>墨墨与涂涂从广场左侧入场</td><td>剧本魔法书在墨墨手里</td><td>翻书召唤 4 张金卡</td><td>${isD ? '涂涂：“伙伴们，出动！”' : '翻书星光音效'}</td><td>5s</td></tr>
+            <tr><td><strong>镜头 2</strong></td><td>推镜头</td>
+              <td class="bug-cell ${state.bugsFixed.b1 ? 'fixed' : ''}" onclick="fixBug(event,'b1')">${state.bugsFixed.b1 ? '✅ 霸王龙从右侧冰柱冲出，衔接机甲飞冲' : '⚠️ 霸王龙上一镜在右、下镜瞬移到天上（点我修复！）'}</td>
+              <td class="bug-cell ${state.bugsFixed.b2 ? 'fixed' : ''}" onclick="fixBug(event,'b2')">${state.bugsFixed.b2 ? '✅ 寒冰静止权杖牢牢握在静止魔王手中' : '⚠️ 寒冰静止权杖跑到墨墨手里（点我锁定！）'}</td>
+              <td>碎冰→机甲撞向魔王</td>
+              <td class="bug-cell ${state.bugsFixed.b3 ? 'fixed' : ''}" onclick="fixBug(event,'b3')">${state.bugsFixed.b3 ? fix3 : bug3}</td>
+              <td>5s</td></tr>
+            <tr><td><strong>镜头 3</strong></td><td>拉远全景</td><td>广场中央「⏸」核心碎裂</td><td>金色爆米花洒满广场</td><td>合上场记板发射星光炮</td><td>${isD ? '墨墨：“开机成功！”' : '爆米花轰鸣+欢呼'}</td><td>5s</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div id="fb4" class="fb ${all ? 'show ok' : ''}">${all ? '✅ 战绩结算：前期文本修 3 处只花 <strong>15 金币</strong>；如果拖到视频阶段重拍 3 条要烧 <strong>150 金币</strong>——<strong>立省 135 金币！</strong>' : ''}</div>
+    <div class="panel-footer">
+      <button class="rpg-btn wood sm" onclick="goStep(3)">◀ 上一关</button>
+      <button class="rpg-btn green" ${all ? '' : 'disabled'} onclick="goStep(5)">下一关：逐镜生成视频 (-50/镜) ▶</button>
+    </div>`;
+}
+function fixBug(e, k) {
+  if (state.bugsFixed[k]) return;
+  AudioEngine.ok(); combo(true); state.bugsFixed[k] = true;
+  updateCoins(-5, e);
+  Feedback.trigger('medium', e.clientX, e.clientY, '文本锁定! 立省45🪙', '#3be09a');
+  saveState(); render();
+}
+
+/* --- 5. 逐镜视频生成（真实成片像素剧照 + 片段 2 特效掉色故障！） --- */
+function r5(c) {
+  const all = state.clips.c1.approved && state.clips.c2.markedIssue && state.clips.c3.approved;
+  const needCoins = state.coins < 50 && !(state.clips.c1.generated && state.clips.c2.generated && state.clips.c3.generated);
+  c.innerHTML = `
+    <div class="stage-head">
+      <div><span class="stage-kicker">第 5 关 · 决战摄影区｜最贵核心步骤</span><h2 class="stage-title">逐镜视频生成：每条消耗 50 金币！（点剧照放大）</h2></div>
+      <div class="stage-rule">先逐片审看；发现掉色故障先登记，别冲动全部重来！</div>
+    </div>
+    ${dialogBar('mecha', '“全片最烧金币的一步来啦！先花金币逐镜拍出来，看看片段 2 有没有被乱码怪搞破坏！”')}
+    <div class="grid-3">
+      <div class="card-opt" style="cursor:default;">
+        <div class="clip-frame" onclick="${state.clips.c1.generated ? `openLightbox('${ASSETS.clipIntro}','片段 1：墨墨与涂涂从书桌绘本跳入电影王国！',true)` : ''}">
+          ${state.clips.c1.generated ? `<img class="px" src="${ASSETS.clipIntro}" alt="片段1"/><span class="clip-badge good">✨ 清晰</span>` : `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#c9b59d;font-weight:800;font-size:12.5px;">待连接资产生成...</div>`}
+        </div>
+        <div class="opt-h">片段 1：序幕破次元入场</div>
+        ${!state.clips.c1.generated ? `<button class="rpg-btn sm" ${state.coins < 50 ? 'disabled' : ''} onclick="genClip(event,'c1')">🎬 生成片段 1 (-50)</button>` : (state.clips.c1.approved ? `<div class="stamp">已批准</div>` : `<button class="rpg-btn sm green" onclick="appClip(event,'c1')">✅ 批准片段 1</button>`)}
+      </div>
+
+      <div class="card-opt" style="cursor:default;">
+        <div class="clip-frame ${state.clips.c2.generated ? 'glitch-fx' : ''}" onclick="${state.clips.c2.generated ? `openLightbox('${ASSETS.clipBattleGlitch}','⚠️ 片段 2 发现故障穿帮：涂涂骑神龙特效褪色灰阶、出现水平马赛克错位撕裂！',true)` : ''}">
+          ${state.clips.c2.generated ? `<img class="px" src="${ASSETS.clipBattleGlitch}" alt="片段2故障穿帮"/><span class="clip-badge bad">⚠️ 特效掉色故障!</span>` : `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#c9b59d;font-weight:800;font-size:12.5px;">待连接资产生成...</div>`}
+        </div>
+        <div class="opt-h">片段 2：涂涂骑神龙反击</div>
+        ${!state.clips.c2.generated ? `<button class="rpg-btn sm" ${state.coins < 50 ? 'disabled' : ''} onclick="genClip(event,'c2')">🎬 生成片段 2 (-50)</button>` : (state.clips.c2.markedIssue ? `<div class="stamp" style="border-color:#b88424;color:#7a5308;background:#fff4d1;">已登记待终检返工</div>` : `<button class="rpg-btn sm red" onclick="markC2(event)">🔎 标记穿帮，继续拼接</button>`)}
+      </div>
+
+      <div class="card-opt" style="cursor:default;">
+        <div class="clip-frame" onclick="${state.clips.c3.generated ? `openLightbox('${ASSETS.clipPopcorn}','片段 3：七彩胶片星光炮轰碎静止魔王，炸成漫天金色爆米花雨！',true)` : ''}">
+          ${state.clips.c3.generated ? `<img class="px" src="${ASSETS.clipPopcorn}" alt="片段3爆米花"/><span class="clip-badge good">🍿 高燃</span>` : `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#c9b59d;font-weight:800;font-size:12.5px;">待连接资产生成...</div>`}
+        </div>
+        <div class="opt-h">片段 3：爆米花雨终极高潮</div>
+        ${!state.clips.c3.generated ? `<button class="rpg-btn sm" ${state.coins < 50 ? 'disabled' : ''} onclick="genClip(event,'c3')">🎬 生成片段 3 (-50)</button>` : (state.clips.c3.approved ? `<div class="stamp">已批准</div>` : `<button class="rpg-btn sm green" onclick="appClip(event,'c3')">✅ 批准片段 3</button>`)}
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap;font-size:11.5px;font-weight:800;color:var(--ink-soft);">
+      <span>🎞️ 顺手看同片其他高光帧：</span>
+      <button class="rpg-btn sm wood" onclick="openLightbox('${ASSETS.clipVillains}','反派来袭：乱码怪、静音怪与静止魔王登场黑暗广场！',true)">看三反派剧照</button>
+      <button class="rpg-btn sm wood" onclick="openLightbox('${ASSETS.clipHeroes}','英雄集结：中国神龙、蓝金机甲、宇航员与霸王龙亮相！',true)">看四伙伴剧照</button>
+      ${needCoins ? `<button class="rpg-btn sm cyan" onclick="claimEmergencyCoins(event)">📚 复习铁律领剧组补贴 (+100🪙)</button>` : ''}
+    </div>
+    <div id="fbCoinHelp" class="fb"></div>
+    <div id="fb5" class="fb ${all ? 'show warn' : ''}">${all ? '🎬 3 段核心剧照已生成！片段 2 被乱码怪打成“掉色故障条”——别慌，先去剪映拼接配乐，再到第 7 关签发返工卡精准修复！' : ''}</div>
+    <div class="panel-footer">
+      <button class="rpg-btn wood sm" onclick="goStep(4)">◀ 上一关</button>
+      <button class="rpg-btn green" ${all ? '' : 'disabled'} onclick="goStep(6)">下一关：剪映全片拼接 + 配乐 ▶</button>
+    </div>`;
+}
+function genClip(e, id) {
+  if (state.coins < 50) return;
+  AudioEngine.coin(); updateCoins(-50, e); state.clips[id].generated = true; saveState(); render();
+}
+function appClip(e, id) {
+  AudioEngine.ok(); state.clips[id].approved = true; Feedback.trigger('small', e.clientX, e.clientY, '已批准!', '#3be09a'); saveState(); render();
+}
+function markC2(e) {
+  AudioEngine.click(); state.clips.c2.markedIssue = true; Feedback.trigger('small', e.clientX, e.clientY, '已登记待修', '#ffd978'); saveState(); render();
+}
+
+/* --- 6. 剪映全片拼接 + 配乐（一致性校验！） --- */
+function r6(c) {
+  const isD = state.audioMode === 'dialogue';
+  c.innerHTML = `
+    <div class="stage-head">
+      <div><span class="stage-kicker">第 6 关 · 剪映放映台｜音画一致性</span><h2 class="stage-title">全片拼接 + 配乐：让画面拥有灵魂！</h2></div>
+      <div class="stage-rule">配乐选择必须和第 2 关锁定的【${isD ? '对白主导' : '静音视觉流'}】一致</div>
+    </div>
+    ${dialogBar('astro', '“我用反重力滑板把静音怪抢走的音符全追回来啦！快把 3 段画面按时间轴拼好，再选一首最燃的配乐！”')}
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:10px;">
+      <div class="seq-slot" style="background:#dff9ec;">01 · 破次元入场 ✅<img class="px" src="${ASSETS.clipIntro}"/></div>
+      <div class="seq-slot" style="background:#fff3cc;">02 · 涂涂骑神龙反击 ⚠️待修<img class="px" src="${ASSETS.clipBattleGlitch}"/></div>
+      <div class="seq-slot" style="background:#dff9ec;">03 · 爆米花雨高潮 ✅<img class="px" src="${ASSETS.clipPopcorn}"/></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <span style="font-size:12.5px;font-weight:900;color:var(--wood);">🎵 选择背景配乐轨：</span>
+      <button class="rpg-btn sm ${state.bgm === 'symphony' ? 'green' : 'wood'}" onclick="pickBgm(event,'symphony')">🎺 奇幻交响乐（推荐）</button>
+      <button class="rpg-btn sm ${state.bgm === 'chip' ? 'green' : 'wood'}" onclick="pickBgm(event,'chip')">👾 8-bit 复古电子乐</button>
+      <button class="rpg-btn sm ${state.bgm === 'drums' ? 'green' : 'wood'}" onclick="pickBgm(event,'drums')">🥁 燃情春晚鼓点</button>
+      <button class="rpg-btn sm red" onclick="pickBgm(event,'vo_bad')">🎙️ 全程画外音旁白轨</button>
+    </div>
+    <div id="fb6" class="fb ${state.stitched ? 'show ok' : ''}">${state.stitched ? '🎶 配乐与音效合体成功！接下来进入最关键的【第 7 关：终检返工卡】，一击拯救黑暗广场！' : ''}</div>
+    <div class="panel-footer">
+      <button class="rpg-btn wood sm" onclick="goStep(5)">◀ 上一关</button>
+      <button class="rpg-btn green" ${state.stitched ? '' : 'disabled'} onclick="goStep(7)">下一关：签发返工卡，点亮广场！ ▶</button>
+    </div>`;
+}
+function pickBgm(e, t) {
+  if (t === 'vo_bad') {
+    AudioEngine.err(); combo(false);
+    showFb('fb6', 'err', '🚫 开头定死的音频模式不能中途改！而且本流水线不支持全程画外音旁白轨，请选纯配乐轨！');
+    return;
+  }
+  state.bgm = t; state.stitched = true;
+  if (!AudioEngine.isEnabled()) { AudioEngine.setEnabled(true); document.getElementById('soundBtn').textContent = '音效:开'; }
+  MidiBgm.play(t);
+  const trackName = MidiBgm.TRACKS[t] ? MidiBgm.TRACKS[t].name : t;
+  Feedback.trigger('medium', e.clientX, e.clientY, `正在演奏: ${trackName}!`, '#4cd4f5');
+  saveState(); render();
+}
+
+/* --- 7. 终检返工卡（批准瞬间：震动 + 爆米花大爆炸 + 黑暗广场切回明亮广场！） --- */
+function r7(c) {
+  const r = state.rework;
+  const ready = r.target === 'c2_only' && r.maxTries === '3' && r.preserveOk;
+  c.innerHTML = `
+    <div class="stage-head">
+      <div><span class="stage-kicker">第 7 关 · 剪映终检台｜铁律 5</span><h2 class="stage-title">终检返工卡：只修片段 2，最多试 3 次！</h2></div>
+      <div class="stage-rule">先出返工卡再动工 · 邻镜 1 和 3 绝不连带重生</div>
+    </div>
+    ${r.repaired ? `
+      ${dialogBar('dino', '“吼呜——！！特效恢复啦！你看窗外——整座电影王国广场的雷云散开，阳光重新照进来啦！”')}
+      <div class="grid-2" style="align-items:center;">
+        <div class="card-opt" style="cursor:default;padding:8px;">
+          <span class="opt-tag" style="background:#f05a74;color:#fff;">返工前（掉色故障撕裂）</span>
+          <div class="clip-frame glitch-fx" onclick="openClipCompareLightbox('${ASSETS.clipBattleGlitch}','${ASSETS.clipBattleFixed}','返工前：故障掉色','返工后：完美色彩','拖动滑杆对比片段 2 修复前后！')">
+            <img class="px" src="${ASSETS.clipBattleGlitch}" alt="返工前"/>
+          </div>
+        </div>
+        <div class="card-opt correct" style="cursor:default;padding:8px;">
+          <span class="opt-tag" style="background:#3be09a;">返工后（色彩饱满完美！）</span>
+          <div class="clip-frame" onclick="openClipCompareLightbox('${ASSETS.clipBattleGlitch}','${ASSETS.clipBattleFixed}','返工前：故障掉色','返工后：完美色彩','拖动滑杆对比片段 2 修复前后！')">
+            <img class="px" src="${ASSETS.clipBattleFixed}" alt="返工后"/>
+          </div>
+        </div>
+      </div>
+      <div class="fb show ok" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <span>✨ 精准修复完成！只花 <strong>50 金币</strong> 重修片段 2，邻镜 1 和 3 纹丝不动，帮剧组省下 <strong>100 金币</strong>！黑暗广场也恢复成阳光明亮广场啦！</span>
+        <button class="rpg-btn sm cyan" onclick="openClipCompareLightbox('${ASSETS.clipBattleGlitch}','${ASSETS.clipBattleFixed}','返工前：故障掉色','返工后：完美色彩','拖动滑杆对比片段 2 修复前后！')">↔ 滑动对比前后</button>
+      </div>
+    ` : `
+      ${dialogBar('momo', '“质检官只做判断不乱动手！先填好这张<strong>返工审批卡</strong>，核对拟改项和保留项，再批准只修片段 2！”')}
+      <div class="grid-2" style="align-items:start;">
+        <div>
+          <div class="clip-frame glitch-fx" onclick="openLightbox('${ASSETS.clipBattleGlitch}','问题证据：片段 2（涂涂骑神龙）特效褪色发灰、画面出现水平马赛克错位撕裂！',true)">
+            <img class="px" src="${ASSETS.clipBattleGlitch}" alt="故障证据"/>
+            <span class="clip-badge bad">证据：特效掉色故障</span>
+          </div>
+          <div style="font-size:11.5px;color:var(--ink-soft);margin-top:5px;font-weight:700;">💡 点击故障剧照可放大查验细节</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;">
+          <div><strong>1️⃣ 受影响要重拍的镜头是？</strong><br>
+            <button class="rpg-btn sm ${r.target === 'c2_only' ? 'green' : 'wood'}" style="margin-top:4px;" onclick="setRW(event,'target','c2_only')">✅ 只修片段 2（邻镜不动）</button>
+            <button class="rpg-btn sm wood" style="margin-top:4px;" onclick="setRW(event,'target','all')">❌ 1、2、3 全部重做</button>
+          </div>
+          <div><strong>2️⃣ 同镜同问题最多尝试几次？</strong><br>
+            <button class="rpg-btn sm wood" style="margin-top:4px;" onclick="setRW(event,'maxTries','inf')">❌ 无限次</button>
+            <button class="rpg-btn sm ${r.maxTries === '3' ? 'green' : 'wood'}" style="margin-top:4px;" onclick="setRW(event,'maxTries','3')">✅ 最多 3 次（初次+2次追加）</button>
+            <button class="rpg-btn sm wood" style="margin-top:4px;" onclick="setRW(event,'maxTries','1')">❌ 仅 1 次</button>
+          </div>
+          <div>
+            <button class="rpg-btn sm ${r.preserveOk ? 'green' : 'cyan'}" onclick="setRW(event,'preserveOk',true)">${r.preserveOk ? '✅ 已核对拟改项（恢复特效色彩）与保留项（角色/运镜/邻镜）' : '☑️ 点击核对拟改项与保留项'}</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="rpg-btn" ${ready ? '' : 'disabled'} ${state.coins < 50 ? 'disabled' : ''} onclick="execRepair(event)">🔧 批准返工卡：只修片段 2 (-50 金币)</button>
+            ${state.coins < 50 ? `<button class="rpg-btn sm cyan" onclick="claimEmergencyCoins(event)">📚 领补贴 (+100🪙)</button>` : ''}
+          </div>
+        </div>
+      </div>`}
+    <div id="fbCoinHelp" class="fb"></div>
+    <div id="fb7" class="fb"></div>
+    <div class="panel-footer">
+      <button class="rpg-btn wood sm" onclick="goStep(6)">◀ 上一关</button>
+      <button class="rpg-btn green" ${r.repaired ? '' : 'disabled'} onclick="goStep(8)">🎉 大结局：爆米花庆典海报 ▶</button>
+    </div>`;
+}
+function setRW(e, f, v) {
+  if (f === 'target' && v === 'all') {
+    AudioEngine.err(); combo(false); updateCoins(-20, e);
+    showFb('fb7', 'err', '🚫 严禁连带重生！片段 1 和 3 很完美，全部重做白白浪费 100 金币！（-20）');
+    return;
+  }
+  if (f === 'maxTries' && v !== '3') {
+    AudioEngine.err(); combo(false);
+    showFb('fb7', 'err', '🚫 正确铁律是：同一镜头同一问题最多尝试【3 次（初次 + 2 次追加）】，超过就要退回文本阶段改分镜！');
+    return;
+  }
+  AudioEngine.ok(); combo(true); state.rework[f] = v;
+  Feedback.trigger('small', e.clientX, e.clientY, '✓', '#3be09a');
+  saveState(); render();
+}
+function execRepair(e) {
+  if (state.coins < 50) return;
+  AudioEngine.fanfare();
+  updateCoins(-50, e);
+  state.rework.repaired = true;
+  manualSkyOverride = null;
+  saveState();
+  // 大高潮：Trauma 强震动 + 爆米花粒子大爆炸 + 整座广场瞬间切回阳光明亮广场！
+  AmbientFX.setDark(false);
+  Feedback.trigger('large', window.innerWidth / 2, window.innerHeight * 0.5, '阳光回归 · 爆米花雨!', '#ffd978', '#fff8d6');
+  Feedback.popcornRain(56);
+  AmbientFX.celebrate(true);
+  render();
+}
+
+/* --- 8. 大结局庆典海报 + 拖尾升空烟花秀 + 点击盖章记忆卡 --- */
+const SECRET_CARDS = [
+  { id: 's1', title: '1. 带着故事来', detail: '有角色、有冲突、有多镜头叙事；单图/Logo 不用开大流水线。' },
+  { id: 's2', title: '2. 开头定死三件事', detail: '16:9 比例、总时长、音频模式（静音最稳，对白必须一镜一人）。' },
+  { id: 's3', title: '3. 一步一审确认卡', detail: '大纲、角色真实特征、无人空镜全部过审再往后跑。' },
+  { id: 's4', title: '4. 文本阶段最省钱', detail: '改文本仅花 5 金币，拍视频一条 50 金币——漏洞全在镜头表锁死！' },
+  { id: 's5', title: '5. 返工只修坏掉那镜', detail: '先填返工卡，邻镜绝不连带重生，同一问题最多试 3 次！' }
+];
+function stampSecret(e, id) {
+  if (!state.stampedSecrets) state.stampedSecrets = {};
+  if (state.stampedSecrets[id]) return;
+  state.stampedSecrets[id] = true;
+  AudioEngine.ok();
+  AmbientFX.launchRocket(window.innerWidth * (0.2 + Math.random() * 0.6), window.innerHeight * (0.16 + Math.random() * 0.28));
+  Feedback.trigger('small', e.clientX, e.clientY, '已记牢! ★', '#ffd978');
+  saveState(); render();
+}
+function launchTripleFireworks() {
+  AudioEngine.fanfare();
+  [0.25, 0.5, 0.75].forEach((xr, idx) => {
+    setTimeout(() => AmbientFX.launchRocket(window.innerWidth * xr, window.innerHeight * (0.18 + Math.random() * 0.16)), idx * 260);
+  });
+}
+function r8(c) {
+  if (!state.stampedSecrets) state.stampedSecrets = {};
+  const rank = state.coins >= 100 ? 'S 级金牌小导演' : (state.coins >= 60 ? 'A 级优秀小导演' : 'B 级潜力新导演');
+  const stampedCount = SECRET_CARDS.filter(s => state.stampedSecrets[s.id]).length;
+  c.innerHTML = `
+    <div class="stage-head">
+      <div><span class="stage-kicker">GRAND FINALE · 电影王国庆典（点击夜空可发射定制烟花！）</span><h2 class="stage-title">杀青大吉！墨墨和涂涂守住了电影王国！</h2></div>
+      <div class="stamp" style="font-size:14.5px;">${rank} · 剩 ${state.coins}🪙</div>
+    </div>
+    <div class="grid-2" style="align-items:center;">
+      <div class="clip-frame" onclick="openLightbox('${ASSETS.clipFinale}','少儿 AI 春晚大结局：墨墨和涂涂守住了电影王国明亮广场！',true)">
+        <img class="px" src="${ASSETS.clipFinale}" alt="大结局庆典合影海报"/>
+        <span class="clip-badge good">点击放大全屏海报</span>
+      </div>
+      <div style="font-size:12.5px;line-height:1.48;font-weight:700;color:var(--ink);">
+        <div style="font-size:14.5px;font-weight:900;margin-bottom:6px;">📜 点击盖章记牢 5 条 AI 电影秘籍（${stampedCount}/5）：</div>
+        <div style="display:flex;flex-direction:column;gap:5px;">
+          ${SECRET_CARDS.map(s => {
+            const done = !!state.stampedSecrets[s.id];
+            return `<div onclick="stampSecret(event,'${s.id}')" style="cursor:pointer;padding:6px 10px;border:2px solid ${done ? '#13784a' : '#8a6d4b'};background:${done ? '#dff9ec' : '#fffaf0'};border-radius:4px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <span><strong>${s.title}</strong>：${done ? s.detail : '<em style="color:#8a6d4b;">点击盖章解锁秘籍并放一枚烟花！</em>'}</span>
+              <span style="font-weight:900;color:${done ? '#13784a' : '#b88424'};white-space:nowrap;">${done ? '✅ 已记牢' : '👆 点我'}</span>
+            </div>`;
+          }).join('')}
+        </div>
+        <div style="display:flex;gap:7px;margin-top:9px;flex-wrap:wrap;">
+          <button class="rpg-btn sm" onclick="launchTripleFireworks()">🎆 连发 3 枚升空拖尾烟花</button>
+          <button class="rpg-btn sm cyan" onclick="openCodex()">👥 图鉴</button>
+          <button class="rpg-btn sm wood" onclick="togglePanelView()">👁 全屏看烟花</button>
+        </div>
+      </div>
+    </div>
+    <div class="panel-footer">
+      <button class="rpg-btn wood sm" onclick="goStep(7)">◀ 回看返工前后对比</button>
+      <button class="rpg-btn green" onclick="resetGame()">🔄 再玩一局，挑战更高金币评级！</button>
+    </div>`;
+}
+
+/* =========================================================
+   7. 启动入口
+========================================================= */
+loadPrefs();
+state = loadState() || freshState();
+syncSkyForStep(state.step, false);
+focusCameraForStep(state.step);
+AmbientFX.setFinaleShow(state.step === 8);
+render();
+</script>
+</body>
+</html>
